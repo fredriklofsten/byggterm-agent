@@ -143,6 +143,16 @@ Gratis översikt: `GET /api/foretagshandelser/oversikt`. Företagsdatan byggs va
 
 Källor: Arbetsförmedlingen (JobTech), elprisetjustnu.se, SMHI, SCB, Bolagsverket. Felaktig fråga eller källa nere ger 400/404/503, och då debiteras kunden inte.
 
+## 🇪🇺 EU-wide procurement (English)
+
+| Service | Price | Example |
+|---|---|---|
+| Open tenders, all EU/EEA countries | $0.01 | `GET /api/eu/tenders?country=DE&cpv=45&open=1` |
+| Contract awards & market analysis | $0.05 | `GET /api/eu/awards?country=FR&cpv=72&days=30` |
+| Company track record across Europe | $0.05 | `GET /api/eu/company?name=Skanska&days=90` |
+
+Free: `GET /api/eu/overview` (~10,000 open tenders and ~9,000 awards per week). Filters: `country` (ISO or name), `cpv` prefix, `nuts` region prefix, `q` keyword, `days` 1–90.
+
 ## 🚀 Gå live
 
 1. **Plånbok:** skapa en egen plånbok, till exempel Coinbase Wallet. Agenten behöver **bara adressen** för att ta emot pengar. Ge aldrig ut nyckeln eller återställningsfrasen.

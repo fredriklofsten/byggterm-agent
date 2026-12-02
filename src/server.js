@@ -15,6 +15,7 @@ import { panelHtml } from "./panel.js";
 import * as oppnadata from "./oppnadata.js";
 import * as foretagshandelser from "./foretagshandelser.js";
 import * as trafikverket from "./trafikverket.js";
+import * as eu from "./eu.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -33,6 +34,9 @@ const PRISER = {
   nyaforetag: process.env.PRIS_NYAFORETAG || "$0.05",
   konkurser: process.env.PRIS_KONKURSER || "$0.05",
   trafik: process.env.PRIS_TRAFIK || "$0.005",
+  euTenders: process.env.PRIS_EU_TENDERS || "$0.01",
+  euAwards: process.env.PRIS_EU_AWARDS || "$0.05",
+  euCompany: process.env.PRIS_EU_COMPANY || "$0.05",
   tag: process.env.PRIS_TAG || "$0.002",
 };
 const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
@@ -384,6 +388,63 @@ app.use(
           }),
         },
       } : {}),
+      "GET /api/eu/tenders": {
+        accepts: [{ scheme: "exact", price: PRISER.euTenders, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/eu/tenders`,
+        description: "European public procurement: open tenders in all EU/EEA countries (~10,000 per week) from TED, filtered by country, CPV category, NUTS region and keyword, with deadline and estimated value. Up to 100 newest results.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["europe", "eu", "procurement", "tenders", "public-sector", "b2g"],
+        extensions: declareDiscoveryExtension({
+          input: { country: "DE", cpv: "45", nuts: "", q: "", days: "7", open: "1" },
+          inputSchema: { properties: {
+            country: { type: "string", description: "ISO country code (DE, FR, PL, SE...) or English name" },
+            cpv: { type: "string", description: "CPV prefix, e.g. 45 construction, 72 IT, 90 cleaning, 79 business services" },
+            nuts: { type: "string", description: "NUTS region prefix, e.g. DE2 (Bavaria), FR1 (Paris region)" },
+            q: { type: "string", description: "Free-text keyword" },
+            days: { type: "string", description: "Days back, 1-90 (default 7)" },
+            open: { type: "string", description: "1 = only tenders with deadline in the future" },
+          } },
+          output: { example: { total: 699, tenders: [{ title: "Electrical engineering installation works", buyer: "...", country: "DEU", deadline: "2027-01-12", estimatedValue: 143000, currency: "EUR" }] } },
+        }),
+      },
+      "GET /api/eu/awards": {
+        accepts: [{ scheme: "exact", price: PRISER.euAwards, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/eu/awards`,
+        description: "European contract award analysis from TED: who won public contracts, contract values, number of bids, single-bid share, top winners and countries. Filter by country, CPV, NUTS region and keyword, 1-90 days. Competitor and market intelligence.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["europe", "eu", "procurement", "contract-awards", "competitor-intelligence", "market-data"],
+        extensions: declareDiscoveryExtension({
+          input: { country: "FR", cpv: "72", nuts: "", q: "", days: "30" },
+          inputSchema: { properties: {
+            country: { type: "string", description: "ISO country code or English name" },
+            cpv: { type: "string", description: "CPV prefix" },
+            nuts: { type: "string", description: "NUTS region prefix" },
+            q: { type: "string", description: "Free-text keyword" },
+            days: { type: "string", description: "Days back, 1-90 (default 30)" },
+          } },
+          output: { example: { total: 116, analysis: { medianBids: 4, topWinners: [{ company: "SOPRA STERIA GROUP", wins: 4 }] } } },
+        }),
+      },
+      "GET /api/eu/company": {
+        accepts: [{ scheme: "exact", price: PRISER.euCompany, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/eu/company`,
+        description: "A company's public contract wins across Europe (TED): number of wins, total value per currency, countries, top buyers and competitors met, last 1-90 days.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["europe", "procurement", "company-profile", "competitor-intelligence", "due-diligence"],
+        extensions: declareDiscoveryExtension({
+          input: { name: "Skanska", country: "", cpv: "", days: "90" },
+          inputSchema: { properties: {
+            name: { type: "string", description: "Company name (partial match, min 3 characters)" },
+            country: { type: "string", description: "Optional buyer country filter" },
+            cpv: { type: "string", description: "Optional CPV prefix" },
+            days: { type: "string", description: "Days back, 1-90 (default 90)" },
+          } },
+          output: { example: { query: "Skanska", wins: 21, countries: [{ name: "SWE", count: 9 }, { name: "CZE", count: 8 }] } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -393,6 +454,7 @@ app.use(
 app.get("/", (req, res) => {
   res.json({
     namn: "Byggterm-agenten",
+    description: "Swedish, Nordic and EU-wide business data for AI agents: EU public tenders and contract awards, company track records, new companies and bankruptcies, jobs, electricity prices, weather, traffic. Pay per request with x402 (USDC on Base).",
     beskrivning: "Svensk data för AI-agenter: upphandlingar och vinnare, företagsprofiler, nya företag, konkurser, jobbannonser och arbetsgivar-leads, elpriser, byggväder, kommunfakta och byggtermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
@@ -408,12 +470,15 @@ app.get("/", (req, res) => {
       "GET /api/kommunfakta?kommun=Lilla Edet": PRISER.kommunfakta,
       "GET /api/nyaforetag?ort=Göteborg&bransch=bygg": PRISER.nyaforetag,
       "GET /api/konkurser?typ=konkurs&bransch=bygg": PRISER.konkurser,
+      "GET /api/eu/tenders?country=DE&cpv=45&open=1": PRISER.euTenders,
+      "GET /api/eu/awards?country=FR&cpv=72&days=30": PRISER.euAwards,
+      "GET /api/eu/company?name=Skanska": PRISER.euCompany,
       ...(trafikverket.harNyckel() ? {
         "GET /api/trafik?lan=Västra Götaland&typ=vagarbete": PRISER.trafik,
         "GET /api/tag?station=Göteborg C": PRISER.tag,
       } : {}),
     },
-    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/statistik", "GET /panel"],
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/statistik", "GET /panel"],
   });
 });
 
@@ -556,7 +621,7 @@ function oppenDataRutt(path, namn, fn) {
       res.json(data);
     } catch (e) {
       // Felaktig fråga (400/404) eller källa nere (503) = ingen leverans = ingen debitering
-      res.status(e.kod || 503).json({ fel: `${e.message}. Du har inte debiterats.` });
+      res.status(e.kod || 503).json({ fel: `${e.message}. Du har inte debiterats.`, error: `${e.message}. You have not been charged.` });
     }
   });
 }
@@ -564,6 +629,13 @@ oppenDataRutt("/api/jobb", "jobb", q => oppnadata.jobb(q));
 oppenDataRutt("/api/anstallare", "anstallare", q => oppnadata.anstallare(q));
 oppenDataRutt("/api/elpris", "elpris", q => oppnadata.elpris(q));
 oppenDataRutt("/api/vader", "vader", q => oppnadata.vader(q));
+// --- EU-wide procurement (TED) ---
+oppenDataRutt("/api/eu/tenders", "euTenders", q => eu.tenders(q));
+oppenDataRutt("/api/eu/awards", "euAwards", q => eu.awards(q));
+oppenDataRutt("/api/eu/company", "euCompany", q => eu.company(q));
+app.get("/api/eu/overview", async (req, res) => {
+  try { res.json(await eu.overview()); } catch (e) { res.status(503).json({ error: e.message }); }
+});
 oppenDataRutt("/api/nyaforetag", "nyaforetag", q => foretagshandelser.nyaForetag(q));
 oppenDataRutt("/api/konkurser", "konkurser", q => foretagshandelser.konkurser(q));
 app.get("/api/foretagshandelser/oversikt", async (req, res) => {
