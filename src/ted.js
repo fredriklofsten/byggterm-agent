@@ -59,7 +59,9 @@ export async function hamtaUpphandlingar({ dagar = 7, maxSidor = 3 } = {}) {
   const alla = [];
   let totalt = 0;
   for (let page = 1; page <= maxSidor; page++) {
-    const r = await fetch("https://api.ted.europa.eu/v3/notices/search", {
+    let r;
+    for (let forsok = 0; forsok < 4; forsok++) {
+    r = await fetch("https://api.ted.europa.eu/v3/notices/search", {
       method: "POST",
       headers: { "content-type": "application/json" },
       signal: AbortSignal.timeout(30_000),
@@ -71,6 +73,9 @@ export async function hamtaUpphandlingar({ dagar = 7, maxSidor = 3 } = {}) {
         limit: 250, page,
       }),
     });
+    if (r.status !== 429 && r.status < 500) break;
+    await new Promise(v => setTimeout(v, 2000 * (forsok + 1))); // TED begränsar takten – vänta och försök igen
+    }
     if (!r.ok) throw new Error(`TED svarade ${r.status}`);
     const d = await r.json();
     totalt = d.totalNoticeCount ?? totalt;
