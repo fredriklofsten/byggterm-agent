@@ -7,7 +7,7 @@ const NYCKEL = () => process.env.TRAFIKVERKET_NYCKEL;
 // Kombinationer av namespace och schemaversion att prova i ordning.
 // TrainAnnouncement kräver namespace rail.trafficinfo sedan 2026-09-02 (version 2.0).
 const VERSIONER = {
-  Situation: [["road.trafficinfo", "1.5"], [null, "1.5"], [null, "1.6"], [null, "1.4"]],
+  Situation: [["road.trafficinfo", "1.6"], ["Road.TrafficInfo", "1.6"], ["road.trafficinfo", "1.5"], [null, "1.6"], [null, "1.5"]],
   TrainAnnouncement: [["rail.trafficinfo", "2.0"], ["rail.trafficinfo", "1.9"], [null, "1.9"]],
   TrainStation: [["rail.infrastructure", "1.5"], ["rail.infrastructure", "1.4"], [null, "1.4"], [null, "1.5"]],
 };
@@ -69,6 +69,7 @@ export async function trafikstorningar({ lan, typ, vag }) {
   const storningar = [];
   for (const s of sit) {
     for (const d of s.Deviation || []) {
+      if (d.Suspended) continue; // pausade händelser är inte aktiva just nu
       const slag = d.MessageType || d.MessageCode || "";
       if (t && !t.some(x => slag.toLowerCase().includes(x.toLowerCase()))) continue;
       storningar.push({
