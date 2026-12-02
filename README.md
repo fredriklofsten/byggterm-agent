@@ -8,7 +8,7 @@ En AI-agent som **säljer förklaringar av svenska byggtermer till andra AI-agen
 
 | Steg | Vad | Status |
 |---|---|---|
-| 1 | **Säljaragent**: tjänst som tar betalt per förklaring | ✅ Klar |
+| 1 | **Säljaragent**: tjänst som tar betalt per förklaring | ✅ Klar – första köpet gick igenom 2 dec 2026 |
 | 2 | **Köparagent**: AI som själv hittar och köper tjänster | ⏳ |
 | 3 | **Självfinansierande**: agenten betalar sina egna kostnader med intäkterna | ⏳ |
 | 4 | **Bounties**: agenten letar och löser betalda uppdrag | ⏳ |
@@ -37,6 +37,10 @@ Köparen betalar 0,001 USDC, säljaren får pengarna och du får en länk till t
 | `GET /api/termer` | Gratis: lista över alla termer |
 | `GET /api/statistik` | Gratis: hur mycket agenten tjänat |
 | `GET /api/forklara?term=armering` | **$0.001** via x402 |
+
+## Facilitator
+
+Facilitatorn betalar gasavgiften och för över pengarna. Standard är PayAI (`https://facilitator.payai.network`), som är gratis på testnätet. Byt med `FACILITATOR_URL` i `.env`.
 
 ## Säkerhet
 

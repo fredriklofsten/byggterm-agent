@@ -13,7 +13,9 @@ const PORT = process.env.PORT || 4021;
 const PAY_TO = process.env.PAY_TO;                       // Din plånboksadress (dit pengarna går)
 const NETWORK = process.env.NETWORK || "eip155:84532";   // Base Sepolia = testnät
 const PRIS = process.env.PRIS || "$0.001";               // Pris per förklaring
-const FACILITATOR = process.env.FACILITATOR_URL || "https://x402.org/facilitator";
+// Facilitatorn betalar gasavgiften och för över pengarna. PayAI:s är gratis på testnätet.
+// Alternativ: https://x402.org/facilitator (Coinbase) – den hade slut på test-ETH 2026-12-02.
+const FACILITATOR = process.env.FACILITATOR_URL || "https://facilitator.payai.network";
 
 if (!PAY_TO) {
   console.error("❌ PAY_TO saknas. Kör först:  npm run ny-planbok");
@@ -66,9 +68,13 @@ app.get("/api/statistik", (req, res) => res.json(statistik));
 // --- Betald: själva förklaringen ---
 app.get("/api/forklara", (req, res) => {
   const svar = sokTerm(req.query.term);
-  // Räknas som såld först när betalningen gått igenom (middleware släpper bara in betalda anrop)
-  statistik.saldaForklaringar++;
-  statistik.intjanatUSD = +(statistik.saldaForklaringar * prisSomTal).toFixed(6);
+  // Räknas som såld först när pengarna faktiskt överförts (svaret skickas med status 200)
+  res.on("finish", () => {
+    if (res.statusCode !== 200) return;
+    statistik.saldaForklaringar++;
+    statistik.intjanatUSD = +(statistik.saldaForklaringar * prisSomTal).toFixed(6);
+    statistik.senasteForsaljning = new Date().toISOString();
+  });
   if (!svar) {
     return res.json({ hittad: false, meddelande: `Hittade ingen förklaring för "${req.query.term}". Se /api/termer.` });
   }
