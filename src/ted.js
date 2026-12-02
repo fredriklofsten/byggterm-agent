@@ -29,7 +29,14 @@ const sprak = f => {
 function tolka(n) {
   const cpv = n["classification-cpv"] || [];
   const huvud = String(cpv[0] || "").slice(0, 2);
-  const lanKoder = [...new Set(n["place-of-performance-subdiv-lot"] || [])];
+  // Län: utförandeplatsen i första hand (per del, upphandling, kontrakt). TED:s "SEZZZ" = ospecificerat
+  // i Sverige och räknas inte. Saknas plats används köparens län, som nästan alltid finns.
+  const giltiga = f => [...new Set(n[f] || [])].filter(k => LAN[k]);
+  let lanKoder = giltiga("place-of-performance-subdiv-lot");
+  if (!lanKoder.length) lanKoder = giltiga("place-of-performance-subdiv-proc");
+  if (!lanKoder.length) lanKoder = giltiga("place-of-performance-subdiv-part");
+  const lanKalla = lanKoder.length ? "utförandeplats" : null;
+  if (!lanKoder.length) lanKoder = giltiga("organisation-country-sub-buyer");
   const deadline = (n["deadline-receipt-tender-date-lot"] || [])[0];
   const varden = (n["estimated-value-lot"] || []).map(Number).filter(Boolean);
   return {
@@ -38,7 +45,8 @@ function tolka(n) {
     kopare: sprak(n["buyer-name"]),
     kategori: CPV[huvud] || "Övrigt",
     cpvHuvudgrupp: huvud,
-    lan: lanKoder.map(k => LAN[k] || k),
+    lan: lanKoder.map(k => LAN[k]),
+    lanKalla: lanKalla || (lanKoder.length ? "köparens län" : null),
     publicerad: String(n["publication-date"] || "").slice(0, 10),
     sistaAnbudsdag: deadline ? String(deadline).slice(0, 10) : null,
     uppskattatVardeSEK: varden.length ? varden.reduce((a, b) => a + b, 0) : null,
@@ -67,6 +75,7 @@ export async function hamtaUpphandlingar({ dagar = 7, maxSidor = 3 } = {}) {
         query: `organisation-country-buyer=SWE AND publication-date>=${fran}`,
         fields: ["publication-number", "notice-title", "buyer-name", "classification-cpv",
           "deadline-receipt-tender-date-lot", "estimated-value-lot", "place-of-performance-subdiv-lot",
+          "place-of-performance-subdiv-proc", "place-of-performance-subdiv-part", "organisation-country-sub-buyer",
           "notice-type", "publication-date"],
         limit: 250, page,
       }),
@@ -77,7 +86,7 @@ export async function hamtaUpphandlingar({ dagar = 7, maxSidor = 3 } = {}) {
     alla.push(...(d.notices || []).map(tolka));
     if ((d.notices || []).length < 250) break;
   }
-  const data = { totalt, upphandlingar: alla };
+  const data = { totalt, upphandlingar: alla, hamtad: new Date().toISOString() };
   cache.set(nyckel, { tid: Date.now(), data });
   return data;
 }
