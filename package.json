@@ -1,0 +1,25 @@
+{
+  "name": "byggterm-agent",
+  "version": "1.0.0",
+  "description": "AI-agent som säljer förklaringar av byggtermer via x402 (testnät)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node src/server.js",
+    "ny-planbok": "node scripts/ny-planbok.js",
+    "testa": "node scripts/testa-kop.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@x402/core": "^2.33.0",
+    "@x402/evm": "^2.33.0",
+    "@x402/express": "^2.33.0",
+    "@x402/fetch": "^2.33.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "viem": "^2.58.8"
+  },
+  "type": "module"
+}
