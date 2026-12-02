@@ -1,4 +1,4 @@
-# Bygger datafilen med nya företag, konkurser, likvidationer och rekonstruktioner varje vecka
+# Bygger datafilerna med nya företag, konkurser, likvidationer och rekonstruktioner (SE, NO, FI) varje vecka
 # från Bolagsverkets och SCB:s öppna bulkfiler (värdefulla datamängder, gratis, inga avtal).
 # Resultatet läggs i grenen "data" (skrivs över varje gång, så repot växer inte).
 name: Uppdatera företagsdata
@@ -17,20 +17,25 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Hämta bulkfiler
+      - name: Hämta bulkfiler (SE, NO, FI)
         run: |
           for f in bolagsverket/bolagsverket_bulkfil.zip scb/scb_bulkfil.zip; do
             curl -sSf --retry 5 --retry-all-errors -C - -o "$(basename $f)" "https://vardefulla-datamangder.bolagsverket.se/$f"
           done
-          ls -la *.zip
-      - name: Bygg datafil
-        run: python3 scripts/bygg_foretagsdata.py bolagsverket_bulkfil.zip scb_bulkfil.zip foretagshandelser.json.gz 90
+          curl -sSf --retry 5 --retry-all-errors -C - -o no.csv.gz "https://data.brreg.no/enhetsregisteret/api/enheter/lastned/csv"
+          curl -sSf --retry 5 --retry-all-errors -C - -o fi.zip "https://avoindata.prh.fi/opendata-ytj-api/v3/all_companies"
+          ls -la *.zip *.gz
+      - name: Bygg datafiler
+        run: |
+          pip install ijson
+          python3 scripts/bygg_foretagsdata.py bolagsverket_bulkfil.zip scb_bulkfil.zip foretagshandelser.json.gz 90
+          python3 scripts/bygg_nordisk.py no.csv.gz fi.zip nordiska.json.gz 90
       - name: Publicera i grenen data
         run: |
-          mkdir ut && mv foretagshandelser.json.gz ut/ && cd ut
+          mkdir ut && mv foretagshandelser.json.gz nordiska.json.gz ut/ && cd ut
           git init -q -b data
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add foretagshandelser.json.gz
+          git add foretagshandelser.json.gz nordiska.json.gz
           git commit -q -m "Företagsdata $(date -u +%F)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" data

@@ -153,6 +153,15 @@ Källor: Arbetsförmedlingen (JobTech), elprisetjustnu.se, SMHI, SCB, Bolagsverk
 
 Free: `GET /api/eu/overview` (~10,000 open tenders and ~9,000 awards per week). Filters: `country` (ISO or name), `cpv` prefix, `nuts` region prefix, `q` keyword, `days` 1–90.
 
+## 🇳🇴🇫🇮🇸🇪 Nordic company events (English)
+
+| Service | Price | Example |
+|---|---|---|
+| New companies SE/NO/FI | $0.05 | `GET /api/nordic/new-companies?country=NO,FI&industry=construction&days=30` |
+| Bankruptcies, liquidations, restructurings | $0.05 | `GET /api/nordic/insolvencies?type=bankruptcy&country=SE,NO,FI` |
+
+Free: `GET /api/nordic/overview`. Built weekly by GitHub Actions from Bolagsverket/SCB (SE), Brønnøysundregistrene (NO) and PRH/YTJ (FI) open bulk files (`scripts/bygg_nordisk.py`). Sole proprietors and bankruptcy estates excluded; no contact details stored.
+
 ## 🚀 Gå live
 
 1. **Plånbok:** skapa en egen plånbok, till exempel Coinbase Wallet. Agenten behöver **bara adressen** för att ta emot pengar. Ge aldrig ut nyckeln eller återställningsfrasen.

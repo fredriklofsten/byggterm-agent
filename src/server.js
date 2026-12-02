@@ -16,6 +16,7 @@ import * as oppnadata from "./oppnadata.js";
 import * as foretagshandelser from "./foretagshandelser.js";
 import * as trafikverket from "./trafikverket.js";
 import * as eu from "./eu.js";
+import * as nordic from "./nordic.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -37,6 +38,8 @@ const PRISER = {
   euTenders: process.env.PRIS_EU_TENDERS || "$0.01",
   euAwards: process.env.PRIS_EU_AWARDS || "$0.05",
   euCompany: process.env.PRIS_EU_COMPANY || "$0.05",
+  nordicNew: process.env.PRIS_NORDIC_NEW || "$0.05",
+  nordicInsolvency: process.env.PRIS_NORDIC_INSOLVENCY || "$0.05",
   tag: process.env.PRIS_TAG || "$0.002",
 };
 const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
@@ -445,6 +448,46 @@ app.use(
           output: { example: { query: "Skanska", wins: 21, countries: [{ name: "SWE", count: 9 }, { name: "CZE", count: 8 }] } },
         }),
       },
+      "GET /api/nordic/new-companies": {
+        accepts: [{ scheme: "exact", price: PRISER.nordicNew, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/nordic/new-companies`,
+        description: "Newly registered companies in Sweden, Norway and Finland (last 1-90 days) from official open business registers: company ID, name, legal form, industry (NACE), town and activity. B2B sales leads for the Nordics. Sole proprietors excluded.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["nordics", "sweden", "norway", "finland", "leads", "new-companies", "company-registry"],
+        extensions: declareDiscoveryExtension({
+          input: { country: "NO,FI", industry: "construction", town: "", q: "", nace: "", days: "30" },
+          inputSchema: { properties: {
+            country: { type: "string", description: "SE, NO and/or FI, comma separated (default all)" },
+            industry: { type: "string", description: "Industry: construction, trade, IT, real estate, transport, health, professional services..." },
+            nace: { type: "string", description: "NACE/SNI code prefix, e.g. 43 or 62" },
+            town: { type: "string", description: "Town or municipality" },
+            q: { type: "string", description: "Keyword in name or activity" },
+            days: { type: "string", description: "Days back, 1-90 (default 30)" },
+          } },
+          output: { example: { total: 335, byCountry: [{ name: "FI", count: 171 }], companies: [{ country: "NO", id: "9xxxxxxxx", name: "ABT ENTREPRENØR AS", industry: "Construction", town: "Kløfta" }] } },
+        }),
+      },
+      "GET /api/nordic/insolvencies": {
+        accepts: [{ scheme: "exact", price: PRISER.nordicInsolvency, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/nordic/insolvencies`,
+        description: "Bankruptcies, liquidations and restructurings started in Sweden, Norway and Finland (last 1-90 days) from official open registers, by country, industry and town. Credit risk, supplier and customer monitoring.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["nordics", "bankruptcy", "insolvency", "credit-risk", "sweden", "norway", "finland"],
+        extensions: declareDiscoveryExtension({
+          input: { type: "bankruptcy", country: "SE,NO,FI", industry: "construction", town: "", days: "30" },
+          inputSchema: { properties: {
+            type: { type: "string", description: "bankruptcy, liquidation or restructuring (default all)" },
+            country: { type: "string", description: "SE, NO and/or FI" },
+            industry: { type: "string", description: "Industry, e.g. construction, trade, restaurants" },
+            nace: { type: "string", description: "NACE code prefix" },
+            town: { type: "string", description: "Town or municipality" },
+            days: { type: "string", description: "Days back, 1-90 (default 30)" },
+          } },
+          output: { example: { total: 1463, byCountry: [{ name: "SE", count: 857 }, { name: "NO", count: 357 }, { name: "FI", count: 249 }] } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -473,12 +516,14 @@ app.get("/", (req, res) => {
       "GET /api/eu/tenders?country=DE&cpv=45&open=1": PRISER.euTenders,
       "GET /api/eu/awards?country=FR&cpv=72&days=30": PRISER.euAwards,
       "GET /api/eu/company?name=Skanska": PRISER.euCompany,
+      "GET /api/nordic/new-companies?country=NO,FI&industry=construction": PRISER.nordicNew,
+      "GET /api/nordic/insolvencies?type=bankruptcy&country=SE,NO,FI": PRISER.nordicInsolvency,
       ...(trafikverket.harNyckel() ? {
         "GET /api/trafik?lan=Västra Götaland&typ=vagarbete": PRISER.trafik,
         "GET /api/tag?station=Göteborg C": PRISER.tag,
       } : {}),
     },
-    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/statistik", "GET /panel"],
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/nordic/overview", "GET /api/statistik", "GET /panel"],
   });
 });
 
@@ -633,6 +678,11 @@ oppenDataRutt("/api/vader", "vader", q => oppnadata.vader(q));
 oppenDataRutt("/api/eu/tenders", "euTenders", q => eu.tenders(q));
 oppenDataRutt("/api/eu/awards", "euAwards", q => eu.awards(q));
 oppenDataRutt("/api/eu/company", "euCompany", q => eu.company(q));
+oppenDataRutt("/api/nordic/new-companies", "nordicNew", q => nordic.newCompanies(q));
+oppenDataRutt("/api/nordic/insolvencies", "nordicInsolvency", q => nordic.insolvencies(q));
+app.get("/api/nordic/overview", async (req, res) => {
+  try { res.json(await nordic.overview()); } catch (e) { res.status(503).json({ error: e.message }); }
+});
 app.get("/api/eu/overview", async (req, res) => {
   try { res.json(await eu.overview()); } catch (e) { res.status(503).json({ error: e.message }); }
 });

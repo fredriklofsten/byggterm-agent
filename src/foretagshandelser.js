@@ -37,7 +37,7 @@ const GISSNING = [
   ["Jordbruk, skog & fiske", /\b(jordbruk|lantbruk|skogsbruk|skogs|fiske|odling|djurhållning|häst)/],
   ["Finans & försäkring", /\b(förvalta (kapital|värdepapper)|värdepapper|investering|holding|kapitalförvaltning|försäkring)/],
 ];
-const branschFor = p => {
+export const branschFor = p => {
   if (p.bransch) return { bransch: p.bransch, gissad: false };
   const t = norm(`${p.namn} ${p.verksamhet}`);
   const traff = GISSNING.find(([, re]) => re.test(t));
