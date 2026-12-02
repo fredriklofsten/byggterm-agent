@@ -115,6 +115,19 @@ app.use((req, res, next) => {
 
 const resursServer = skapaResursServer(NETWORK);
 
+// CORS: låter appar på andra adresser (t.ex. Agentkollen) läsa agentens data i webbläsaren.
+// Betalhuvudena exponeras så att även webbläsarbaserade AI-agenter kan betala.
+app.use((req, res, next) => {
+  res.set({
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, PAYMENT-SIGNATURE, X-PAYMENT",
+    "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE",
+  });
+  if (req.method === "OPTIONS") return res.sendStatus(204);
+  next();
+});
+
 // Betalväggen. serviceName, tags och bazaar-tillägget gör tjänsterna sökbara på x402-marknaden.
 app.use(
   paymentMiddleware(
