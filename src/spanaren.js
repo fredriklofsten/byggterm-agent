@@ -17,15 +17,42 @@ const hamta = async (url, opt = {}) => {
   return r.json();
 };
 
-// Nischer där vi har kunskap eller fördel (bygg, Sverige, Norden)
+// Nischer att jämföra. "fordel" = extra poäng där användaren har egen kunskap.
 const NISCHER = {
-  "Svenska/nordiska data": /\b(swed|sverige|svensk|nordic|scandinav|norway|denmark|finland)/i,
-  "Bygg & anläggning": /\b(construct|building|bygg|concrete|betong|cement|carpent|architect|bim|cad)\b/i,
-  "Upphandlingar": /\b(procure|tender|upphandl|rfp|public contract)/i,
-  "Fastighet & bostad": /\b(real estate|property|propert|housing|mortgage|rent(al)?)\b/i,
-  "Energi & klimat": /\b(energy|u-value|insulat|heat pump|solar|carbon|emission|climate)\b/i,
-  "Regelverk & lagar (EU/SE)": /\b(regulation|compliance|legal|law|gdpr|eu directive)\b/i,
-  "Hantverk & offert": /\b(quote|estimate|invoice|craftsm|contractor|plumb|electrician)\b/i,
+  "Bygg & anläggning": { re: /\b(construct|building|bygg|concrete|betong|cement|carpent|architect|bim|cad)\b/i, fordel: 3 },
+  "Svenska/nordiska data": { re: /\b(swed|sverige|svensk|nordic|scandinav|norway|denmark|finland)/i, fordel: 3 },
+  "Upphandlingar": { re: /\b(procure|tender|upphandl|rfp|public contract)/i, fordel: 2 },
+  "Hantverk & offert": { re: /\b(quote|estimate|invoice|craftsm|contractor|plumb|electrician)\b/i, fordel: 2 },
+  "Fastighet & bostad": { re: /\b(real estate|property|propert|housing|mortgage|rent(al)?)\b/i, fordel: 1 },
+  "Energi & klimat": { re: /\b(energy|u-value|insulat|heat pump|solar|carbon|emission|climate)\b/i, fordel: 1 },
+  "Regelverk & lagar": { re: /\b(regulation|compliance|legal|law|gdpr|directive)\b/i, fordel: 0 },
+  "Hälsa & träning": { re: /\b(health|medical|fitness|workout|nutrition|diet|sleep)\b/i, fordel: 0 },
+  "Utbildning & lärande": { re: /\b(education|learn|course|tutor|quiz|exam|student)\b/i, fordel: 0 },
+  "Transport & logistik": { re: /\b(logistic|shipping|freight|transport|route|delivery|fleet)\b/i, fordel: 0 },
+  "Resor & turism": { re: /\b(travel|flight|hotel|tourism|booking|itinerar)\b/i, fordel: 0 },
+  "Mat & restaurang": { re: /\b(food|recipe|restaurant|menu|grocery)\b/i, fordel: 0 },
+  "E-handel & produkter": { re: /\b(e-?commerce|product|shop|price comparison|retail|amazon)\b/i, fordel: 0 },
+  "Jobb & rekrytering": { re: /\b(job|recruit|hiring|resume|cv|salary|talent)\b/i, fordel: 0 },
+  "Översättning & språk": { re: /\b(translat|language|transcri|speech|text-to-speech)\b/i, fordel: 0 },
+  "Fordon & bilar": { re: /\b(vehicle|car|automotive|license plate|ev charging)\b/i, fordel: 0 },
+  "Jordbruk & skog": { re: /\b(agricultur|farm|crop|forest|livestock)\b/i, fordel: 0 },
+  "Sport & spel": { re: /\b(sport|football|soccer|odds|esport|game)\b/i, fordel: 0 },
+  "Media & bilder": { re: /\b(image|video|photo|audio|music|podcast)\b/i, fordel: 0 },
+  "Säkerhet": { re: /\b(security|vulnerab|malware|phishing|fraud)\b/i, fordel: 0 },
+};
+
+// CPV-huvudgrupper (EU:s upphandlingskoder) på svenska
+const CPV = {
+  "03": "Jordbruk & skog", "09": "Bränsle & energi", "15": "Livsmedel", "18": "Kläder", "22": "Trycksaker",
+  "30": "Kontorsmaskiner & datorer", "31": "El-utrustning", "32": "Radio, TV & telekom", "33": "Medicinsk utrustning & läkemedel",
+  "34": "Fordon & transportutrustning", "35": "Säkerhet & försvar", "37": "Sport & fritid", "38": "Laboratorie- & mätutrustning",
+  "39": "Möbler & inredning", "42": "Industrimaskiner", "43": "Gruv- & byggmaskiner", "44": "Byggmaterial",
+  "45": "Byggarbeten", "48": "Programvara", "50": "Reparation & underhåll", "51": "Installation", "55": "Hotell & restaurang",
+  "60": "Transporttjänster", "63": "Logistik & resebyråer", "64": "Post & telekom", "65": "El, vatten & värme",
+  "66": "Finans & försäkring", "70": "Fastighetstjänster", "71": "Arkitekt- & teknikkonsulter", "72": "IT-tjänster",
+  "73": "Forskning & utveckling", "75": "Offentlig förvaltning", "76": "Olja & gas", "77": "Jordbruk, skog & trädgård",
+  "79": "Företagstjänster (juridik, marknadsföring, rekrytering)", "80": "Utbildning", "85": "Vård & omsorg",
+  "90": "Avlopp, avfall & städning", "92": "Kultur & sport", "98": "Övriga tjänster",
 };
 
 // ---------- 1. x402-marknaden ----------
@@ -62,10 +89,11 @@ async function spanaX402() {
     .sort((a, b) => b.antal - a.antal);
 
   // Nischer: hur många konkurrenter finns i våra områden?
-  const nischer = Object.entries(NISCHER).map(([namn, re]) => {
+  const nischer = Object.entries(NISCHER).map(([namn, { re, fordel }]) => {
     const traffar = tjanster.filter(t => re.test(text(t)));
     return {
       namn,
+      fordel,
       konkurrenter: traffar.length,
       medianUSD: median(traffar.map(pris).filter(Boolean)),
       exempel: traffar.slice(0, 3).map(t => (t.description || t.metadata?.description || t.resource).slice(0, 90)),
@@ -112,29 +140,44 @@ async function spanaBounties() {
   return { hittade: issues.length, medBelopp: kandidater.length, basta: basta.slice(0, 8) };
 }
 
-// ---------- 3. Svenska byggupphandlingar (TED) ----------
+// ---------- 3. Svenska upphandlingar (TED), alla kategorier ----------
 async function spanaUpphandlingar() {
   const fran = VECKA_SEDAN.replace(/-/g, "");
-  const d = await hamta("https://api.ted.europa.eu/v3/notices/search", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      query: `organisation-country-buyer=SWE AND classification-cpv=45000000 AND publication-date>=${fran}`,
-      fields: ["publication-number", "notice-title", "buyer-name"],
-      limit: 100,
-    }),
-  });
   const sprak = f => {
     const v = f?.swe ?? f?.eng ?? Object.values(f || {})[0] ?? "";
     return String(Array.isArray(v) ? v[0] : v);
   };
-  const lista = (d.notices || []).map(n => ({
-    nr: n["publication-number"],
-    titel: sprak(n["notice-title"]).slice(0, 90),
-    kopare: sprak(n["buyer-name"]),
-    url: `https://ted.europa.eu/sv/notice/${n["publication-number"]}`,
-  }));
-  return { senaste7dagar: d.totalNoticeCount ?? lista.length, exempel: lista.slice(0, 6) };
+  const alla = [];
+  let totalt = 0;
+  for (let page = 1; page <= 3; page++) {
+    const d = await hamta("https://api.ted.europa.eu/v3/notices/search", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        query: `organisation-country-buyer=SWE AND publication-date>=${fran}`,
+        fields: ["publication-number", "notice-title", "buyer-name", "classification-cpv"],
+        limit: 250, page,
+      }),
+    });
+    totalt = d.totalNoticeCount ?? totalt;
+    alla.push(...(d.notices || []));
+    if ((d.notices || []).length < 250) break;
+  }
+  const perGrupp = {};
+  for (const n of alla) {
+    const kod = String((n["classification-cpv"] || [""])[0]).slice(0, 2);
+    const grupp = CPV[kod] || `Övrigt (${kod || "?"})`;
+    (perGrupp[grupp] ||= []).push({
+      nr: n["publication-number"],
+      titel: sprak(n["notice-title"]).replace(/^Sverige – /, "").slice(0, 80),
+      kopare: sprak(n["buyer-name"]),
+      url: `https://ted.europa.eu/sv/notice/${n["publication-number"]}`,
+    });
+  }
+  const grupper = Object.entries(perGrupp)
+    .map(([namn, lista]) => ({ namn, antal: lista.length, exempel: lista.slice(0, 2) }))
+    .sort((a, b) => b.antal - a.antal);
+  return { senaste7dagar: totalt, grupper };
 }
 
 // ---------- Poängsättning: vilka möjligheter är bäst just nu? ----------
@@ -144,7 +187,7 @@ function rangordna({ x402, bounties, upph }) {
   for (const n of x402?.nischer || []) {
     // Få konkurrenter + vi har kunskap = bra. Inga alls kan också betyda ingen efterfrågan.
     const lucka = n.konkurrenter === 0 ? 6 : Math.max(0, 10 - Math.log2(n.konkurrenter + 1) * 2);
-    const fordel = /Bygg|Svenska|Upphandl|Hantverk/.test(n.namn) ? 4 : 1;
+    const fordel = n.fordel;
     ideer.push({
       poang: +(lucka + fordel).toFixed(1),
       typ: "x402-tjänst",
@@ -154,13 +197,13 @@ function rangordna({ x402, bounties, upph }) {
     });
   }
 
-  if (upph?.senaste7dagar) {
+  for (const g of upph?.grupper?.slice(0, 4) || []) {
     ideer.push({
-      poang: Math.min(12, 4 + Math.log2(upph.senaste7dagar + 1)),
-      typ: "datatjänst",
-      rubrik: "Bevakning av svenska byggupphandlingar",
-      varfor: `${upph.senaste7dagar} nya byggupphandlingar i Sverige senaste veckan (bara EU-nivå). Småföretag missar dem ofta.`,
-      nastaTest: "Låt agenten sammanfatta veckans upphandlingar och sälj som x402-endpoint + veckomejl till 3 hantverkare.",
+      poang: Math.min(12, 3 + Math.log2(g.antal + 1) + (/Bygg|Arkitekt/.test(g.namn) ? 2 : 0)),
+      typ: "upphandlingsbevakning",
+      rubrik: `Bevakning av upphandlingar: ${g.namn}`,
+      varfor: `${g.antal} nya svenska upphandlingar senaste veckan (EU-nivå), t.ex. "${g.exempel[0]?.titel}" (${g.exempel[0]?.kopare}).`,
+      nastaTest: "Låt agenten sammanfatta veckans upphandlingar i kategorin och testa som veckomejl till 3 företag i branschen.",
     });
   }
 
@@ -182,7 +225,13 @@ function skrivRapport(data, ideer, fel) {
   const r = [];
   r.push(`# Spanarens rapport ${IDAG}\n`);
   r.push(`## 🏆 Topp 3 möjligheter\n`);
-  ideer.slice(0, 3).forEach((i, n) => {
+  // Variation: högst 2 idéer av samma typ i topp 3
+  const topp = [];
+  for (const i of ideer) {
+    if (topp.filter(t => t.typ === i.typ).length < 2) topp.push(i);
+    if (topp.length === 3) break;
+  }
+  topp.forEach((i, n) => {
     r.push(`### ${n + 1}. ${i.rubrik}  \n*${i.typ} · poäng ${i.poang}/14*\n`);
     r.push(`- **Varför:** ${i.varfor}\n- **Nästa test:** ${i.nastaTest}\n`);
   });
@@ -191,13 +240,17 @@ function skrivRapport(data, ideer, fel) {
     r.push(`## x402-marknaden (${data.x402.totalt} tjänster undersökta)\n`);
     r.push(`| Kategori | Antal | Medianpris |\n|---|---|---|`);
     for (const k of data.x402.kategorier) r.push(`| ${k.namn} | ${k.antal} | $${k.medianUSD} |`);
-    r.push(`\n**Våra nischer** (färre konkurrenter = större lucka):\n`);
+    r.push(`\n**Nischer** (färre konkurrenter = större lucka):\n`);
     r.push(`| Nisch | Konkurrenter | Medianpris |\n|---|---|---|`);
     for (const n of data.x402.nischer) r.push(`| ${n.namn} | ${n.konkurrenter} | ${n.medianUSD ? "$" + n.medianUSD : "–"} |`);
   }
   if (data.upph) {
-    r.push(`\n## Svenska byggupphandlingar senaste 7 dagarna: ${data.upph.senaste7dagar}\n`);
-    for (const u of data.upph.exempel) r.push(`- [${u.titel || u.nr}](${u.url}) – ${u.kopare}`);
+    r.push(`\n## Svenska upphandlingar senaste 7 dagarna: ${data.upph.senaste7dagar}\n`);
+    r.push(`| Kategori | Antal | Exempel |\n|---|---|---|`);
+    for (const g of data.upph.grupper.slice(0, 12)) {
+      const e = g.exempel[0];
+      r.push(`| ${g.namn} | ${g.antal} | [${e?.titel || e?.nr}](${e?.url}) – ${e?.kopare} |`);
+    }
   }
   if (data.bounties) {
     r.push(`\n## GitHub-bounties (${data.bounties.hittade} nya senaste veckan, ${data.bounties.medBelopp} med belopp)\n`);
