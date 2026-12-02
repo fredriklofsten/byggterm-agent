@@ -4,11 +4,12 @@
 const URL_API = "https://api.trafikinfo.trafikverket.se/v2/data.json";
 const NYCKEL = () => process.env.TRAFIKVERKET_NYCKEL;
 
-// Schemaversioner att prova i ordning (Trafikverket byter ibland version)
+// Kombinationer av namespace och schemaversion att prova i ordning.
+// TrainAnnouncement kräver namespace rail.trafficinfo sedan 2026-09-02 (version 2.0).
 const VERSIONER = {
-  Situation: ["1.5", "1.6", "1.4"],
-  TrainAnnouncement: ["1.9", "1.8", "1.6"],
-  TrainStation: ["1.4", "1.5", "1.0"],
+  Situation: [["road.trafficinfo", "1.5"], [null, "1.5"], [null, "1.6"], [null, "1.4"]],
+  TrainAnnouncement: [["rail.trafficinfo", "2.0"], ["rail.trafficinfo", "1.9"], [null, "1.9"]],
+  TrainStation: [["rail.infrastructure", "1.5"], ["rail.infrastructure", "1.4"], [null, "1.4"], [null, "1.5"]],
 };
 const valdVersion = {};
 
@@ -27,14 +28,15 @@ async function fraga(objekttyp, inneh, { limit = 200 } = {}) {
   const versioner = valdVersion[objekttyp] ? [valdVersion[objekttyp]] : VERSIONER[objekttyp];
   let sistaFel;
   for (const v of versioner) {
+    const [ns, version] = v;
     const body = `<REQUEST><LOGIN authenticationkey="${xml(NYCKEL())}"/>` +
-      `<QUERY objecttype="${objekttyp}" schemaversion="${v}" limit="${limit}">${inneh}</QUERY></REQUEST>`;
+      `<QUERY objecttype="${objekttyp}"${ns ? ` namespace="${ns}"` : ""} schemaversion="${version}" limit="${limit}">${inneh}</QUERY></REQUEST>`;
     const r = await fetch(URL_API, { method: "POST", headers: { "Content-Type": "text/xml" }, body, signal: AbortSignal.timeout(30_000) });
     const d = await r.json().catch(() => ({}));
     const res = d?.RESPONSE?.RESULT?.[0] || {};
     if (res.ERROR) {
       sistaFel = res.ERROR.MESSAGE || "okänt fel";
-      if (/schema|version/i.test(sistaFel)) continue; // prova nästa version
+      if (/schema|version|namespace|objecttype/i.test(sistaFel)) continue; // prova nästa kombination
       if (r.status === 401) throw Object.assign(new Error("Trafikverket-nyckeln är ogiltig"), { kod: 503 });
       throw Object.assign(new Error(`Trafikverket: ${sistaFel}`), { kod: 503 });
     }
