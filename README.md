@@ -90,6 +90,12 @@ Letar varje dag efter nya sätt att tjäna pengar:
 
 Rapporten sparas i `rapporter/ÅÅÅÅ-MM-DD.md` med topp 3 möjligheter och förslag på nästa test. Spanaren föreslår bara. Allt med riktiga pengar, avtal eller nya konton godkänner en människa.
 
+## 🌐 Live
+
+- Tjänsten: https://byggterm-agent.onrender.com (testnät just nu)
+- Panel: https://byggterm-agent.onrender.com/panel
+- Gratis översikt: https://byggterm-agent.onrender.com/api/upphandlingar/oversikt
+
 ## 📋 Upphandlingstjänsten
 
 Data från EU:s TED-databas: cirka 500 nya svenska upphandlingar per vecka i cirka 40 kategorier, med län, sista anbudsdag och uppskattat värde.
