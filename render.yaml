@@ -1,5 +1,5 @@
 # Render: skapar säljaragenten som webbtjänst (gratisnivån räcker att börja med).
-# Hemliga värden (PAY_TO) fyller du i på Render, de ligger aldrig i koden.
+# PAY_TO är en offentlig mottagaradress. Privata nycklar läggs ALDRIG här.
 services:
   - type: web
     name: byggterm-agent
@@ -11,9 +11,11 @@ services:
     healthCheckPath: /
     envVars:
       - key: NETWORK
-        value: eip155:84532   # testnät först. Byt till eip155:8453 för riktig USDC.
+        value: eip155:8453    # Base med riktig USDC. Testnät: eip155:84532
       - key: PAY_TO
-        sync: false           # din plånboksadress (bara adressen, aldrig nyckeln)
+        value: "0x63bd5F15dc305430429db45d5314270Ef18FCb70"  # Fredriks plånbok (offentlig adress, ingen nyckel)
+      - key: PUBLIK_URL
+        value: https://byggterm-agent.onrender.com
       - key: PRIS
         value: $0.001
       - key: PRIS_UPPHANDLING

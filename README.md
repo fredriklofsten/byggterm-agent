@@ -92,7 +92,7 @@ Rapporten sparas i `rapporter/ÅÅÅÅ-MM-DD.md` med topp 3 möjligheter och fö
 
 ## 🌐 Live
 
-- Tjänsten: https://byggterm-agent.onrender.com (testnät just nu)
+- Tjänsten: https://byggterm-agent.onrender.com (riktiga nätet, Base och USDC)
 - Panel: https://byggterm-agent.onrender.com/panel
 - Gratis översikt: https://byggterm-agent.onrender.com/api/upphandlingar/oversikt
 
