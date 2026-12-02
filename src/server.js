@@ -169,7 +169,7 @@ app.use((req, res, next) => {
 // Betalväggen. serviceName, tags och bazaar-tillägget gör tjänsterna sökbara på x402-marknaden.
 let ruttConfig;
 // RapidAPI tar betalt från sina kunder och skickar anropet vidare med en hemlig nyckel. Sådana anrop slipper x402.
-const RAPID_HEMLIGHET = (process.env.RAPIDAPI_PROXY_SECRET || "").trim();
+const RAPID_HEMLIGHET = (process.env.RAPIDAPI_PROXY_SECRET || process.env.RAPIDAPI_PROXY_SECRE || "").trim();
 let rapidVarning = 0;
 function viaRapidApi(req) {
   const h = (req.get("x-rapidapi-proxy-secret") || "").trim();
