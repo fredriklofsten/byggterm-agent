@@ -209,10 +209,10 @@ function raknaForsaljning(res, tjanst, prisText) {
 app.get("/api/upphandlingar/oversikt", async (req, res) => {
   try {
     const dagar = Math.min(30, Math.max(1, Number(req.query.dagar) || 7));
-    const { totalt, upphandlingar } = await hamtaUpphandlingar({ dagar });
+    const { totalt, upphandlingar, hamtad } = await hamtaUpphandlingar({ dagar });
     const raknaPer = f => upphandlingar.reduce((m, u) => { for (const k of [].concat(f(u))) m[k] = (m[k] || 0) + 1; return m; }, {});
     res.json({
-      dagar, totalt,
+      uppdaterad: hamtad, kalla: "TED (EU)", dagar, totalt,
       oppnaNu: filtrera(upphandlingar, { baraOppna: true }).length,
       perKategori: raknaPer(u => u.kategori),
       perLan: raknaPer(u => u.lan.length ? u.lan : ["Okänt"]),
@@ -228,12 +228,12 @@ app.get("/api/upphandlingar/oversikt", async (req, res) => {
 app.get("/api/upphandlingar", async (req, res) => {
   try {
     const dagar = Math.min(30, Math.max(1, Number(req.query.dagar) || 7));
-    const { upphandlingar } = await hamtaUpphandlingar({ dagar });
+    const { upphandlingar, hamtad } = await hamtaUpphandlingar({ dagar });
     const traffar = filtrera(upphandlingar, {
       kategori: req.query.kategori, lan: req.query.lan, sok: req.query.sok, baraOppna: req.query.oppna === "1",
     }).sort((a, b) => (a.sistaAnbudsdag || "9999").localeCompare(b.sistaAnbudsdag || "9999"));
     raknaForsaljning(res, "upphandlingar", PRIS_UPPHANDLING);
-    res.json({ dagar, antal: traffar.length, kalla: "TED (EU)", upphandlingar: traffar.slice(0, 100) });
+    res.json({ uppdaterad: hamtad, dagar, antal: traffar.length, kalla: "TED (EU)", upphandlingar: traffar.slice(0, 100) });
   } catch (e) {
     // TED nere = vi kan inte leverera = kunden debiteras inte
     res.status(503).json({ fel: `Kunde inte hämta upphandlingar just nu: ${e.message}. Du har inte debiterats.` });
