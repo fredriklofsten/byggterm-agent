@@ -98,7 +98,8 @@ async function kopForklaringar(onskelista) {
     }
 
     // Beslut 2: vilken tjänst har termen? (kollas gratis innan betalning)
-    const tjanst = tjanster.find(t => t.termer.some(x => x.includes(q) || q.includes(x.split(" (")[0])));
+    const harTerm = x => x === q || x.split(" (")[0] === q || (x.match(/\((.*)\)/) || [])[1] === q;
+    const tjanst = tjanster.find(t => t.termer.some(harTerm));
     if (!tjanst) {
       console.log(`⏭️  "${onskan}": ingen tjänst har termen – betalar inte i onödan.`);
       continue;
@@ -126,7 +127,8 @@ async function kopForklaringar(onskelista) {
         console.log("✅");
         resultat.push(post.svar);
       } else {
-        post.fel = kvitto?.errorReason || `HTTP ${svar.status}`;
+        post.fel = svar.status === 404 ? "tjänsten kunde inte leverera (ingen betalning drogs)" : (kvitto?.errorReason || `HTTP ${svar.status}`);
+        post.prisUSD = 0;
         console.log(`❌ ${post.fel}`);
       }
     } catch (e) {

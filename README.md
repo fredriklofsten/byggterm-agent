@@ -10,7 +10,7 @@ En AI-agent som **säljer förklaringar av svenska byggtermer till andra AI-agen
 |---|---|---|
 | 1 | **Säljaragent**: tjänst som tar betalt per förklaring | ✅ Klar – första köpet gick igenom 2 dec 2026 |
 | 2 | **Köparagent**: AI som själv hittar och köper tjänster | ✅ Klar |
-| 3 | **Självfinansierande**: agenten betalar sina egna kostnader med intäkterna | ⏳ |
+| 3 | **Självfinansierande**: agenten betalar sina egna kostnader med intäkterna | ✅ Klar |
 | 4 | **Bounties**: agenten letar och löser betalda uppdrag | ⏳ |
 
 ## Kom igång
@@ -42,6 +42,23 @@ Agenten fattar egna beslut före varje köp:
 3. **Ryms det i budgeten?** Max `MAX_PER_KOP_USD` per köp (standard $0.01) och `BUDGET_PER_DAG_USD` per dag (standard $0.05).
 
 En spärr i betalsteget vägrar dessutom alla betalningar på fel nätverk eller över maxpriset. Alla köp loggas i `kop-logg.json`.
+
+## Självfinansierande agent (steg 3)
+
+```bash
+npm run grossist    # terminal 1: grossisten (säljer termer för $0.0005)
+npm start           # terminal 2: säljaragenten
+npm run kopare -- "tätskikt, ID06"
+```
+
+Saknar säljaragenten en term köper den in den från grossisten **med sina egna intäkter**. Sedan sparar den termen i lagret och säljer den vidare för $0.001, alltså med 50 % marginal.
+
+Regler för agentens pengar:
+- **Kassareserv** (`KASSA_RESERV_USD`, standard 0.001): agenten rör aldrig de sista pengarna.
+- **Maxpris för inköp** (`MAX_INKOP_USD`, standard 0.0008): en spärr stoppar dyrare inköp.
+- **Ingen leverans, ingen betalning:** kan agenten inte skaffa termen svarar den 404, och då dras inga pengar från kunden.
+
+`GET /api/statistik` visar intäkter, kostnader, vinst och kassan direkt från blockkedjan.
 
 ## Adresser
 

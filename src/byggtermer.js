@@ -256,8 +256,16 @@ export function sokTerm(fraga) {
   if (!fraga) return null;
   const q = fraga.trim().toLowerCase();
   if (byggtermer[q]) return byggtermer[q];
-  // Delmatchning som reserv
-  const nyckel = Object.keys(byggtermer).find(k => k.includes(q) || q.includes(k));
+  // Matcha på visningsnamnet, t.ex. "kontrollansvarig" -> "KA (kontrollansvarig)"
+  const traff = Object.values(byggtermer).find(t => {
+    const namn = t.term.toLowerCase();
+    const inom = (namn.match(/\((.*)\)/) || [])[1];
+    return namn === q || namn.split(" (")[0] === q || inom === q;
+  });
+  if (traff) return traff;
+  // Delmatchning bara för längre sökord (minst 5 tecken), så "kantbalk" inte blir "KA"
+  if (q.length < 5) return null;
+  const nyckel = Object.keys(byggtermer).find(k => k.length >= 5 && (k.includes(q) || q.includes(k)));
   return nyckel ? byggtermer[nyckel] : null;
 }
 

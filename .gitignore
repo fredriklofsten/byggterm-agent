@@ -1,3 +1,5 @@
 node_modules
 .env
 kop-logg.json
+ekonomi.json
+kunskapslager.json
