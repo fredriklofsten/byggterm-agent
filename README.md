@@ -217,3 +217,8 @@ Facilitatorn betalar gasavgiften och för över pengarna. Standard är PayAI (`h
 | `GET /api/chain/transfers?address=` | $0.005 | Senaste tokenöverföringar |
 | `GET /api/web/read?url=` | $0.005 | Webbsida → ren text (respekterar robots.txt och noai) |
 | `GET /api/x402/stats` | gratis | Marknadsöversikt för x402 |
+
+
+## MCP – för AI-assistenter
+
+Anslut till `https://byggterm-agent.onrender.com/mcp` (Streamable HTTP). Alla betaltjänster blir verktyg och betalas per anrop med x402 via `@x402/mcp`. Upptäckt: `/llms.txt`, `/openapi.json`, `/.well-known/x402`.

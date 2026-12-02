@@ -21,6 +21,7 @@ import * as globalt from "./global.js";
 import * as guide from "./x402guide.js";
 import * as onchain from "./kedja.js";
 import * as webb from "./webblasare.js";
+import { kopplaMcp } from "./mcp.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -160,9 +161,10 @@ app.use((req, res, next) => {
 });
 
 // Betalväggen. serviceName, tags och bazaar-tillägget gör tjänsterna sökbara på x402-marknaden.
+let ruttConfig;
 app.use(
   paymentMiddleware(
-    {
+    ruttConfig = {
       "GET /api/forklara": {
         accepts: [{ scheme: "exact", price: PRIS, network: NETWORK, payTo: PAY_TO }],
         resource: `${PUBLIK_URL}/api/forklara`,
@@ -729,6 +731,11 @@ app.get("/api/statistik", async (req, res) => {
 function raknaForsaljning(res, tjanst, prisText) {
   res.on("finish", () => {
     if (res.statusCode !== 200) return; // ingen leverans = ingen betalning
+    raknaSalj(tjanst, prisText);
+  });
+}
+function raknaSalj(tjanst, prisText) {
+  {
     const pris = Number(String(prisText).replace("$", ""));
     ekonomi.forsaljningar++;
     ekonomi.intakterUSD = +(ekonomi.intakterUSD + pris).toFixed(6);
@@ -736,7 +743,7 @@ function raknaForsaljning(res, tjanst, prisText) {
     t.antal++; t.intakterUSD = +(t.intakterUSD + pris).toFixed(6);
     ekonomi.senasteForsaljning = new Date().toISOString();
     sparaJson(EKONOMI_FIL, ekonomi);
-  });
+  }
 }
 
 // Gratis smakprov: hur många upphandlingar finns per kategori och län? (lockar köpare)
@@ -831,7 +838,9 @@ app.get("/api/foretag", async (req, res) => {
 });
 
 // --- Betald: öppen svensk data (jobb, leads, el, väder, kommuner) ---
+const verktygsRegister = [];
 function oppenDataRutt(path, namn, fn) {
+  verktygsRegister.push({ path, namn, fn, pris: PRISER[namn], verktyg: path.replace(/^\/api\//, "").replace(/[^a-z0-9]+/gi, "_").toLowerCase() });
   app.get(path, async (req, res) => {
     try {
       const data = await fn(req.query);
@@ -919,6 +928,63 @@ app.get("/api/forklara", async (req, res) => {
 
 await laddaGrossistKatalog();
 setInterval(laddaGrossistKatalog, 5 * 60 * 1000);
+
+// --- MCP: alla betaltjänster som verktyg för AI-assistenter (betalning per anrop via x402) ---
+kopplaMcp(app, {
+  register: verktygsRegister, ruttConfig, resursServer, network: NETWORK, payTo: PAY_TO,
+  raknaForsaljning: (namn, pris) => raknaSalj(namn, pris),
+  gratis: [
+    { verktyg: "eu_overview", beskrivning: "Free: overview of open EU public tenders by country and sector.", fn: () => eu.overview() },
+    { verktyg: "nordic_overview", beskrivning: "Free: overview of new companies and insolvencies in Sweden, Norway, Finland.", fn: () => nordic.overview() },
+    { verktyg: "x402_market_stats", beskrivning: "Free: size of the x402 paid-API market and most-used services.", fn: () => guide.marketStats() },
+  ],
+});
+
+// --- Upptäckt: llms.txt, OpenAPI och .well-known/x402 så AI-sökmotorer och kataloger hittar tjänsterna ---
+function tjansteLista() {
+  return verktygsRegister.map(v => {
+    const cfg = ruttConfig[`GET ${v.path}`] || {};
+    const props = cfg.extensions?.bazaar?.schema?.properties?.input?.properties?.queryParams?.properties || {};
+    return { path: v.path, tool: v.verktyg, price: v.pris, description: cfg.description || "", params: props, tags: cfg.tags || [] };
+  });
+}
+app.get("/.well-known/x402", (req, res) => res.json({
+  version: 2, name: "Byggterm-agenten", payTo: PAY_TO, network: NETWORK, mcp: `${PUBLIK_URL}/mcp`,
+  resources: tjansteLista().map(t => `${PUBLIK_URL}${t.path}`),
+}));
+app.get("/openapi.json", (req, res) => {
+  const paths = {};
+  for (const t of tjansteLista()) {
+    paths[t.path] = { get: {
+      operationId: t.tool, summary: t.description.slice(0, 120), description: `${t.description} Price ${t.price} USDC per call via x402 (HTTP 402).`,
+      tags: t.tags, "x-x402-price": t.price, "x-x402-network": NETWORK,
+      parameters: Object.entries(t.params).map(([name, p]) => ({ name, in: "query", required: false, description: p.description, schema: { type: "string" } })),
+      responses: { 200: { description: "JSON data" }, 402: { description: "Payment required (x402)" } },
+    } };
+  }
+  res.json({ openapi: "3.1.0", info: { title: "Byggterm-agenten", version: "1.0.0", description: "Pay-per-request data and tools for AI agents via x402 (USDC on Base)." },
+    servers: [{ url: PUBLIK_URL }], paths });
+});
+app.get("/llms.txt", (req, res) => {
+  const rader = tjansteLista().map(t => `- [${t.path}](${PUBLIK_URL}${t.path}): ${t.description} (${t.price}/call)`);
+  res.type("text/plain").send(`# Byggterm-agenten
+
+> Pay-per-request data and tools for AI agents. No account or API key: pay each call with x402 (USDC on Base mainnet). Errors are never charged.
+
+## How to use
+- HTTP: call any endpoint, receive HTTP 402 with payment requirements, retry with a PAYMENT-SIGNATURE header (use @x402/fetch).
+- MCP: connect to ${PUBLIK_URL}/mcp (Streamable HTTP). Every paid endpoint is a tool; pay with an x402 MCP client (@x402/mcp).
+- OpenAPI: ${PUBLIK_URL}/openapi.json
+
+## Paid endpoints
+${rader.join("\n")}
+
+## Free endpoints
+- ${PUBLIK_URL}/api/eu/overview
+- ${PUBLIK_URL}/api/nordic/overview
+- ${PUBLIK_URL}/api/x402/stats
+`);
+});
 
 app.listen(PORT, async () => {
   eu.overview().catch(() => {}); // värm upp cachen så att första besökaren slipper vänta
