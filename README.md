@@ -134,6 +134,11 @@ Analysen visar bland annat median antal anbud, andelen upphandlingar med bara et
 | Nya företag (orgnr, bransch, ort, verksamhet) | $0.05 | `GET /api/nyaforetag?ort=Göteborg&bransch=bygg&dagar=30` |
 | Konkurser, likvidationer, rekonstruktioner | $0.05 | `GET /api/konkurser?typ=konkurs&bransch=bygg&dagar=30` |
 
+| Trafikstörningar och vägarbeten* | $0.005 | `GET /api/trafik?lan=Västra Götaland&typ=vagarbete&vag=45` |
+| Tågavgångar med förseningar* | $0.002 | `GET /api/tag?station=Göteborg C&timmar=2` |
+
+\* Aktiveras när miljövariabeln `TRAFIKVERKET_NYCKEL` finns på Render (gratis nyckel från data.trafikverket.se).
+
 Gratis översikt: `GET /api/foretagshandelser/oversikt`. Företagsdatan byggs varje måndag av GitHub Actions (`scripts/bygg_foretagsdata.py`) ur Bolagsverkets och SCB:s öppna bulkfiler och läggs i grenen `data`. Enskilda firmor (personnummer), lagerbolag och företag med reklamspärr ingår inte.
 
 Källor: Arbetsförmedlingen (JobTech), elprisetjustnu.se, SMHI, SCB, Bolagsverket. Felaktig fråga eller källa nere ger 400/404/503, och då debiteras kunden inte.

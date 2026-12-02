@@ -14,6 +14,7 @@ import { hamtaUpphandlingar, filtrera, CPV, LAN } from "./ted.js";
 import { panelHtml } from "./panel.js";
 import * as oppnadata from "./oppnadata.js";
 import * as foretagshandelser from "./foretagshandelser.js";
+import * as trafikverket from "./trafikverket.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -31,6 +32,8 @@ const PRISER = {
   kommunfakta: process.env.PRIS_KOMMUNFAKTA || "$0.005",
   nyaforetag: process.env.PRIS_NYAFORETAG || "$0.05",
   konkurser: process.env.PRIS_KONKURSER || "$0.05",
+  trafik: process.env.PRIS_TRAFIK || "$0.005",
+  tag: process.env.PRIS_TAG || "$0.002",
 };
 const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
 const TESTNAT = NETWORK === "eip155:84532";
@@ -346,6 +349,41 @@ app.use(
           output: { example: { antal: 142, foretag: [{ orgnr: "559xxx-xxxx", namn: "GMT Transport AB", forfarande: "konkurs", inleddes: "2026-10-26", bransch: "Transport", postort: "Trollhättan" }] } },
         }),
       },
+      ...(trafikverket.harNyckel() ? {
+        "GET /api/trafik": {
+          accepts: [{ scheme: "exact", price: PRISER.trafik, network: NETWORK, payTo: PAY_TO }],
+          resource: `${PUBLIK_URL}/api/trafik`,
+          description: "Current Swedish road traffic disruptions from Trafikverket: roadworks, accidents, obstacles and closures by county and road number. Trafikstörningar och vägarbeten.",
+          mimeType: "application/json",
+          serviceName: "Byggterm-agenten",
+          tags: ["sweden", "traffic", "roadworks", "logistics", "transport"],
+          extensions: declareDiscoveryExtension({
+            input: { lan: "Västra Götaland", typ: "vagarbete", vag: "45" },
+            inputSchema: { properties: {
+              lan: { type: "string", description: "Swedish county, e.g. Skåne, Stockholm, Västra Götaland" },
+              typ: { type: "string", description: "vagarbete, olycka, hinder or avstangning" },
+              vag: { type: "string", description: "Road number, e.g. 45 or E6" },
+            } },
+            output: { example: { antal: 37, storningar: [{ typ: "Vägarbete", vag: "Väg 45", plats: "Lilla Edet", slut: "2026-12-20T18:00:00" }] } },
+          }),
+        },
+        "GET /api/tag": {
+          accepts: [{ scheme: "exact", price: PRISER.tag, network: NETWORK, payTo: PAY_TO }],
+          resource: `${PUBLIK_URL}/api/tag`,
+          description: "Live train departures from a Swedish station (Trafikverket) with delays, cancellations, track and reasons, next 1-12 hours. Tågavgångar och förseningar.",
+          mimeType: "application/json",
+          serviceName: "Byggterm-agenten",
+          tags: ["sweden", "trains", "public-transport", "delays", "travel"],
+          extensions: declareDiscoveryExtension({
+            input: { station: "Göteborg C", timmar: "2" },
+            inputSchema: { properties: {
+              station: { type: "string", description: "Station name, e.g. Göteborg C, Stockholm C, Malmö C" },
+              timmar: { type: "string", description: "Hours ahead, 1-12 (default 2)" },
+            } },
+            output: { example: { station: "Göteborg C", antal: 42, forsenade5min: 6, installda: 1, avgangar: [{ tid: "16:45", till: "Stockholm C", forseningMin: 7 }] } },
+          }),
+        },
+      } : {}),
     },
     resursServer,
   ),
@@ -370,6 +408,10 @@ app.get("/", (req, res) => {
       "GET /api/kommunfakta?kommun=Lilla Edet": PRISER.kommunfakta,
       "GET /api/nyaforetag?ort=Göteborg&bransch=bygg": PRISER.nyaforetag,
       "GET /api/konkurser?typ=konkurs&bransch=bygg": PRISER.konkurser,
+      ...(trafikverket.harNyckel() ? {
+        "GET /api/trafik?lan=Västra Götaland&typ=vagarbete": PRISER.trafik,
+        "GET /api/tag?station=Göteborg C": PRISER.tag,
+      } : {}),
     },
     gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/statistik", "GET /panel"],
   });
@@ -531,6 +573,10 @@ app.get("/api/foretagshandelser/oversikt", async (req, res) => {
              [`GET /api/konkurser?typ=konkurs&bransch=bygg (${PRISER.konkurser})`]: "konkurser, likvidationer, rekonstruktioner" } });
   } catch (e) { res.status(503).json({ fel: e.message }); }
 });
+if (trafikverket.harNyckel()) {
+  oppenDataRutt("/api/trafik", "trafik", q => trafikverket.trafikstorningar(q));
+  oppenDataRutt("/api/tag", "tag", q => trafikverket.tag(q));
+}
 oppenDataRutt("/api/kommunfakta", "kommunfakta", q => {
   if (!q.kommun) throw Object.assign(new Error("Ange kommun"), { kod: 400 });
   return oppnadata.kommunfakta(q);
