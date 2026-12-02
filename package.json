@@ -9,7 +9,9 @@
     "ny-planbok": "node scripts/ny-planbok.js",
     "testa": "node scripts/testa-kop.js",
     "kopare": "node src/kopare.js",
-    "grossist": "node src/grossist.js"
+    "grossist": "node src/grossist.js",
+    "tavla": "node src/uppdragstavla.js",
+    "bounty": "node src/bounty-agent.js"
   },
   "keywords": [],
   "author": "",

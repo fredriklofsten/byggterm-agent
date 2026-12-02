@@ -11,7 +11,7 @@ En AI-agent som **säljer förklaringar av svenska byggtermer till andra AI-agen
 | 1 | **Säljaragent**: tjänst som tar betalt per förklaring | ✅ Klar – första köpet gick igenom 2 dec 2026 |
 | 2 | **Köparagent**: AI som själv hittar och köper tjänster | ✅ Klar |
 | 3 | **Självfinansierande**: agenten betalar sina egna kostnader med intäkterna | ✅ Klar |
-| 4 | **Bounties**: agenten letar och löser betalda uppdrag | ⏳ |
+| 4 | **Bounties**: agenten letar och löser betalda uppdrag | ✅ Klar |
 
 ## Kom igång
 
@@ -59,6 +59,21 @@ Regler för agentens pengar:
 - **Ingen leverans, ingen betalning:** kan agenten inte skaffa termen svarar den 404, och då dras inga pengar från kunden.
 
 `GET /api/statistik` visar intäkter, kostnader, vinst och kassan direkt från blockkedjan.
+
+## Bounty-agent (steg 4)
+
+```bash
+npm run grossist   # terminal 1
+npm run tavla      # terminal 2: uppdragstavla med exempeluppdrag
+npm run bounty     # terminal 3: en runda (lägg till -- --loop för att jobba hela tiden)
+```
+
+Agenten hämtar öppna uppdrag och bedömer vart och ett:
+- **Kan jag lösa det?** Den kan förklara byggtermer och räkna betongvolym. Andra uppdragstyper hoppar den över.
+- **Lönar det sig?** Belöningen minus kostnaden (till exempel inköp från grossisten) måste vara minst `MIN_VINST_USD`.
+- **Räcker kassan?** Reserven skyddas.
+
+Sedan löser den uppdraget, skickar in svaret och en x402-faktura. Tavlan kontrollerar svaret automatiskt och betalar fakturan, utan att någon människa är inblandad.
 
 ## Adresser
 
