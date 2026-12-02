@@ -153,5 +153,10 @@ export async function halsa() {
       res[typ] = { ok: false, fel: e.message };
     }
   }
+  // Kör även de riktiga sökningarna, men visa bara antal (ingen data ges bort gratis)
+  const prova = async (namn, fn) => { try { res[namn] = { ok: true, ...(await fn()) }; } catch (e) { res[namn] = { ok: false, fel: e.message }; } };
+  await prova("trafikVG", async () => { const r = await trafikstorningar({ lan: "Västra Götaland" }); return { antal: r.antal, perTyp: r.perTyp }; });
+  await prova("vagarbeteE6", async () => ({ antal: (await trafikstorningar({ typ: "vagarbete", vag: "E6" })).antal }));
+  await prova("tagGoteborg", async () => { const r = await tag({ station: "Göteborg C" }); return { station: r.station, antal: r.antal, forsenade: r.forsenade5min }; });
   return res;
 }
