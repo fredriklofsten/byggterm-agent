@@ -13,6 +13,7 @@ import { skapaResursServer } from "./betalning.js";
 import { hamtaUpphandlingar, filtrera, CPV, LAN } from "./ted.js";
 import { panelHtml } from "./panel.js";
 import * as oppnadata from "./oppnadata.js";
+import * as foretagshandelser from "./foretagshandelser.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -28,6 +29,8 @@ const PRISER = {
   elpris: process.env.PRIS_ELPRIS || "$0.001",
   vader: process.env.PRIS_VADER || "$0.002",
   kommunfakta: process.env.PRIS_KOMMUNFAKTA || "$0.005",
+  nyaforetag: process.env.PRIS_NYAFORETAG || "$0.05",
+  konkurser: process.env.PRIS_KONKURSER || "$0.05",
 };
 const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
 const TESTNAT = NETWORK === "eip155:84532";
@@ -301,6 +304,48 @@ app.use(
           output: { example: { kommun: "Lilla Edet", invanare: 14442, ar: 2024, forandring: { fran: 2015, till: 2024, procent: 9.6 } } },
         }),
       },
+      "GET /api/nyaforetag": {
+        accepts: [{ scheme: "exact", price: PRISER.nyaforetag, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/nyaforetag`,
+        description: "Newly registered Swedish companies (last 1-90 days) from Bolagsverket open data, with organisation number, industry, town and business description. B2B leads for accountants, banks, insurers, web agencies. Excludes sole traders and companies with marketing opt-out. Nya företag.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "leads", "new-companies", "b2b", "company-registry"],
+        extensions: declareDiscoveryExtension({
+          input: { ort: "Göteborg", bransch: "bygg", sok: "", dagar: "30" },
+          inputSchema: {
+            properties: {
+              ort: { type: "string", description: "Swedish postal town, e.g. Göteborg" },
+              bransch: { type: "string", description: "Industry in Swedish, e.g. bygg, handel, restaurang, IT, vård, transport" },
+              sni: { type: "string", description: "SNI code prefix, e.g. 43" },
+              sok: { type: "string", description: "Keyword in name or business description" },
+              dagar: { type: "string", description: "Days back, 1-90 (default 30)" },
+            },
+          },
+          output: { example: { antal: 18, foretag: [{ orgnr: "559616-0787", namn: "Agat bygg AB", registrerad: "2026-11-27", bransch: "Bygg", postort: "Göteborg" }] } },
+        }),
+      },
+      "GET /api/konkurser": {
+        accepts: [{ scheme: "exact", price: PRISER.konkurser, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/konkurser`,
+        description: "Swedish companies in bankruptcy, liquidation or reorganisation started in the last 1-90 days (Bolagsverket open data), by town, industry and type. Credit risk and supplier monitoring. Konkurser och likvidationer.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "bankruptcy", "credit-risk", "insolvency", "company-registry"],
+        extensions: declareDiscoveryExtension({
+          input: { typ: "konkurs", ort: "", bransch: "bygg", dagar: "30" },
+          inputSchema: {
+            properties: {
+              typ: { type: "string", description: "konkurs, likvidation or rekonstruktion (default all)" },
+              ort: { type: "string", description: "Swedish postal town" },
+              bransch: { type: "string", description: "Industry in Swedish, e.g. bygg, handel, restaurang" },
+              sok: { type: "string", description: "Keyword in name or description" },
+              dagar: { type: "string", description: "Days back, 1-90 (default 30)" },
+            },
+          },
+          output: { example: { antal: 142, foretag: [{ orgnr: "559xxx-xxxx", namn: "GMT Transport AB", forfarande: "konkurs", inleddes: "2026-10-26", bransch: "Transport", postort: "Trollhättan" }] } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -310,7 +355,7 @@ app.use(
 app.get("/", (req, res) => {
   res.json({
     namn: "Byggterm-agenten",
-    beskrivning: "Svensk data för AI-agenter: upphandlingar och vinnare, företagsprofiler, jobbannonser och arbetsgivar-leads, elpriser, byggväder, kommunfakta och byggtermer. Betala per fråga med x402.",
+    beskrivning: "Svensk data för AI-agenter: upphandlingar och vinnare, företagsprofiler, nya företag, konkurser, jobbannonser och arbetsgivar-leads, elpriser, byggväder, kommunfakta och byggtermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
     betaltjanster: {
@@ -323,8 +368,10 @@ app.get("/", (req, res) => {
       "GET /api/elpris?omrade=SE3": PRISER.elpris,
       "GET /api/vader?ort=Göteborg": PRISER.vader,
       "GET /api/kommunfakta?kommun=Lilla Edet": PRISER.kommunfakta,
+      "GET /api/nyaforetag?ort=Göteborg&bransch=bygg": PRISER.nyaforetag,
+      "GET /api/konkurser?typ=konkurs&bransch=bygg": PRISER.konkurser,
     },
-    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/statistik", "GET /panel"],
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/statistik", "GET /panel"],
   });
 });
 
@@ -475,6 +522,15 @@ oppenDataRutt("/api/jobb", "jobb", q => oppnadata.jobb(q));
 oppenDataRutt("/api/anstallare", "anstallare", q => oppnadata.anstallare(q));
 oppenDataRutt("/api/elpris", "elpris", q => oppnadata.elpris(q));
 oppenDataRutt("/api/vader", "vader", q => oppnadata.vader(q));
+oppenDataRutt("/api/nyaforetag", "nyaforetag", q => foretagshandelser.nyaForetag(q));
+oppenDataRutt("/api/konkurser", "konkurser", q => foretagshandelser.konkurser(q));
+app.get("/api/foretagshandelser/oversikt", async (req, res) => {
+  try {
+    res.json({ ...(await foretagshandelser.oversikt()),
+      kop: { [`GET /api/nyaforetag?ort=Göteborg&bransch=bygg (${PRISER.nyaforetag})`]: "nya företag med orgnr och verksamhet",
+             [`GET /api/konkurser?typ=konkurs&bransch=bygg (${PRISER.konkurser})`]: "konkurser, likvidationer, rekonstruktioner" } });
+  } catch (e) { res.status(503).json({ fel: e.message }); }
+});
 oppenDataRutt("/api/kommunfakta", "kommunfakta", q => {
   if (!q.kommun) throw Object.assign(new Error("Ange kommun"), { kod: 400 });
   return oppnadata.kommunfakta(q);

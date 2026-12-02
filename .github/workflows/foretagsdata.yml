@@ -1,0 +1,36 @@
+# Bygger datafilen med nya företag, konkurser, likvidationer och rekonstruktioner varje vecka
+# från Bolagsverkets och SCB:s öppna bulkfiler (värdefulla datamängder, gratis, inga avtal).
+# Resultatet läggs i grenen "data" (skrivs över varje gång, så repot växer inte).
+name: Uppdatera företagsdata
+
+on:
+  schedule:
+    - cron: "30 16 * * 1"   # måndagar 16:30 UTC, efter att båda filerna uppdaterats
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bygg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hämta bulkfiler
+        run: |
+          for f in bolagsverket/bolagsverket_bulkfil.zip scb/scb_bulkfil.zip; do
+            curl -sSf --retry 5 --retry-all-errors -C - -o "$(basename $f)" "https://vardefulla-datamangder.bolagsverket.se/$f"
+          done
+          ls -la *.zip
+      - name: Bygg datafil
+        run: python3 scripts/bygg_foretagsdata.py bolagsverket_bulkfil.zip scb_bulkfil.zip foretagshandelser.json.gz 90
+      - name: Publicera i grenen data
+        run: |
+          mkdir ut && mv foretagshandelser.json.gz ut/ && cd ut
+          git init -q -b data
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add foretagshandelser.json.gz
+          git commit -q -m "Företagsdata $(date -u +%F)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" data

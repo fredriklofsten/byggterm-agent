@@ -131,7 +131,12 @@ Analysen visar bland annat median antal anbud, andelen upphandlingar med bara et
 | Väder 10 dagar med byggvarningar | $0.002 | `GET /api/vader?ort=Göteborg` eller `?lat=..&lon=..` |
 | Kommunfakta (befolkning 10 år, lediga jobb) | $0.005 | `GET /api/kommunfakta?kommun=Lilla Edet` |
 
-Källor: Arbetsförmedlingen (JobTech), elprisetjustnu.se, SMHI, SCB. Felaktig fråga eller källa nere ger 400/404/503, och då debiteras kunden inte.
+| Nya företag (orgnr, bransch, ort, verksamhet) | $0.05 | `GET /api/nyaforetag?ort=Göteborg&bransch=bygg&dagar=30` |
+| Konkurser, likvidationer, rekonstruktioner | $0.05 | `GET /api/konkurser?typ=konkurs&bransch=bygg&dagar=30` |
+
+Gratis översikt: `GET /api/foretagshandelser/oversikt`. Företagsdatan byggs varje måndag av GitHub Actions (`scripts/bygg_foretagsdata.py`) ur Bolagsverkets och SCB:s öppna bulkfiler och läggs i grenen `data`. Enskilda firmor (personnummer), lagerbolag och företag med reklamspärr ingår inte.
+
+Källor: Arbetsförmedlingen (JobTech), elprisetjustnu.se, SMHI, SCB, Bolagsverket. Felaktig fråga eller källa nere ger 400/404/503, och då debiteras kunden inte.
 
 ## 🚀 Gå live
 
