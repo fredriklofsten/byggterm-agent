@@ -12,6 +12,7 @@ import { skapaKassa } from "./kassa.js";
 import { skapaResursServer } from "./betalning.js";
 import { hamtaUpphandlingar, filtrera, CPV, LAN } from "./ted.js";
 import { panelHtml } from "./panel.js";
+import * as oppnadata from "./oppnadata.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -20,6 +21,14 @@ const NETWORK = process.env.NETWORK || "eip155:84532";   // Base Sepolia = testn
 const PRIS = process.env.PRIS || "$0.001";               // Pris per förklaring
 const PRIS_UPPHANDLING = process.env.PRIS_UPPHANDLING || "$0.01"; // Pris per upphandlingssökning
 const PRIS_ANALYS = process.env.PRIS_ANALYS || "$0.05";           // Pris per tilldelningsanalys/företagsprofil
+// Priser för öppen svensk data som agenten förädlar
+const PRISER = {
+  jobb: process.env.PRIS_JOBB || "$0.01",
+  anstallare: process.env.PRIS_ANSTALLARE || "$0.05",
+  elpris: process.env.PRIS_ELPRIS || "$0.001",
+  vader: process.env.PRIS_VADER || "$0.002",
+  kommunfakta: process.env.PRIS_KOMMUNFAKTA || "$0.005",
+};
 const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
 const TESTNAT = NETWORK === "eip155:84532";
 const GROSSIST = process.env.GROSSIST_URL || "http://localhost:4022";
@@ -200,6 +209,98 @@ app.use(
           output: { example: { sokning: "Peab", deltog: 10, vann: 3, vinstandel: 0.3, vanligasteKonkurrenter: [{ foretag: "NCC Sverige AB", mot: 4 }] } },
         }),
       },
+      "GET /api/jobb": {
+        accepts: [{ scheme: "exact", price: PRISER.jobb, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/jobb`,
+        description: "Swedish job ads (Arbetsförmedlingen) by keyword and municipality, last 1-60 days, with top employers, occupations and employment types. Svenska jobbannonser.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "jobs", "labor-market", "recruitment"],
+        extensions: declareDiscoveryExtension({
+          input: { q: "elektriker", ort: "Göteborg", dagar: "14" },
+          inputSchema: {
+            properties: {
+              q: { type: "string", description: "Free text: occupation, skill or employer" },
+              ort: { type: "string", description: "Swedish municipality, e.g. Göteborg, Malmö, Trollhättan" },
+              dagar: { type: "string", description: "Days back, 1-60 (default 14)" },
+            },
+          },
+          output: { example: { totalt: 105, statistik: { flestAnnonser: [{ namn: "Region Skåne", antal: 12 }] }, annonser: [{ rubrik: "Ekonomiassistent", arbetsgivare: "S-Värme AB", orgnr: "5563752863", kommun: "Kumla" }] } },
+        }),
+      },
+      "GET /api/anstallare": {
+        accepts: [{ scheme: "exact", price: PRISER.anstallare, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/anstallare`,
+        description: "B2B leads: Swedish employers currently hiring (with organisation number), aggregated from job ads by keyword and municipality. Growing companies for sales prospecting. Arbetsgivare som anställer.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "leads", "b2b", "prospecting", "hiring-signals"],
+        extensions: declareDiscoveryExtension({
+          input: { q: "", ort: "Trollhättan", dagar: "30" },
+          inputSchema: {
+            properties: {
+              q: { type: "string", description: "Optional keyword (occupation/skill)" },
+              ort: { type: "string", description: "Swedish municipality" },
+              dagar: { type: "string", description: "Days back, 1-60 (default 14)" },
+            },
+          },
+          output: { example: { antalArbetsgivare: 104, arbetsgivare: [{ arbetsgivare: "Food Folk Sverige AB", orgnr: "5561812297", annonser: 12, tjanster: 20, yrken: ["Restaurangbiträde"] }] } },
+        }),
+      },
+      "GET /api/elpris": {
+        accepts: [{ scheme: "exact", price: PRISER.elpris, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/elpris`,
+        description: "Swedish electricity spot prices per hour for price area SE1-SE4 (öre/kWh), with cheapest and most expensive hours. Elpriser.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "electricity", "energy", "spot-price"],
+        extensions: declareDiscoveryExtension({
+          input: { omrade: "SE3", datum: "" },
+          inputSchema: {
+            properties: {
+              omrade: { type: "string", description: "Price area SE1, SE2, SE3 or SE4 (default SE3)" },
+              datum: { type: "string", description: "YYYY-MM-DD (default today, tomorrow available after ~13:00 CET)" },
+            },
+          },
+          output: { example: { omrade: "SE3", medel: 143.6, lagst: { timme: "01:00", oreKwh: 101.2 }, billigaste3timmar: ["01:00","03:00","05:00"] } },
+        }),
+      },
+      "GET /api/vader": {
+        accepts: [{ scheme: "exact", price: PRISER.vader, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/vader`,
+        description: "10-day weather forecast for a Swedish location from SMHI, with daily construction-site weather warnings (frost for concrete, gusts for cranes, heavy rain, snow). Byggväder.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "weather", "construction", "forecast"],
+        extensions: declareDiscoveryExtension({
+          input: { ort: "Göteborg", lat: "", lon: "" },
+          inputSchema: {
+            properties: {
+              ort: { type: "string", description: "Swedish town (larger towns), or use lat/lon" },
+              lat: { type: "string", description: "Latitude (Sweden)" },
+              lon: { type: "string", description: "Longitude (Sweden)" },
+            },
+          },
+          output: { example: { plats: "Göteborg", dagar: [{ dag: "2026-12-03", minTemp: -2.1, maxByarMs: 16, byggvader: "begränsat", varningar: ["Frost: skydda betong vid gjutning"] }] } },
+        }),
+      },
+      "GET /api/kommunfakta": {
+        accepts: [{ scheme: "exact", price: PRISER.kommunfakta, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/kommunfakta`,
+        description: "Swedish municipality facts: population trend over 10 years (SCB) and current number of job ads. Kommunfakta.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "municipality", "population", "statistics"],
+        extensions: declareDiscoveryExtension({
+          input: { kommun: "Lilla Edet" },
+          inputSchema: {
+            properties: {
+              kommun: { type: "string", description: "Swedish municipality name" },
+            },
+          },
+          output: { example: { kommun: "Lilla Edet", invanare: 14442, ar: 2024, forandring: { fran: 2015, till: 2024, procent: 9.6 } } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -209,7 +310,7 @@ app.use(
 app.get("/", (req, res) => {
   res.json({
     namn: "Byggterm-agenten",
-    beskrivning: "Svensk upphandlingsdata och byggkunskap för AI-agenter: öppna upphandlingar, vem som vann och till vilket pris, företagsprofiler och byggtermer. Betala per fråga med x402.",
+    beskrivning: "Svensk data för AI-agenter: upphandlingar och vinnare, företagsprofiler, jobbannonser och arbetsgivar-leads, elpriser, byggväder, kommunfakta och byggtermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
     betaltjanster: {
@@ -217,6 +318,11 @@ app.get("/", (req, res) => {
       "GET /api/upphandlingar?kategori=45&lan=Skåne&oppna=1": PRIS_UPPHANDLING,
       "GET /api/tilldelningar?kategori=45&lan=Skåne": PRIS_ANALYS,
       "GET /api/foretag?namn=Peab": PRIS_ANALYS,
+      "GET /api/jobb?q=elektriker&ort=Göteborg": PRISER.jobb,
+      "GET /api/anstallare?ort=Trollhättan": PRISER.anstallare,
+      "GET /api/elpris?omrade=SE3": PRISER.elpris,
+      "GET /api/vader?ort=Göteborg": PRISER.vader,
+      "GET /api/kommunfakta?kommun=Lilla Edet": PRISER.kommunfakta,
     },
     gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/statistik", "GET /panel"],
   });
@@ -350,6 +456,28 @@ app.get("/api/foretag", async (req, res) => {
   } catch (e) {
     res.status(503).json({ fel: `Kunde inte hämta data just nu: ${e.message}. Du har inte debiterats.` });
   }
+});
+
+// --- Betald: öppen svensk data (jobb, leads, el, väder, kommuner) ---
+function oppenDataRutt(path, namn, fn) {
+  app.get(path, async (req, res) => {
+    try {
+      const data = await fn(req.query);
+      raknaForsaljning(res, namn, PRISER[namn]);
+      res.json(data);
+    } catch (e) {
+      // Felaktig fråga (400/404) eller källa nere (503) = ingen leverans = ingen debitering
+      res.status(e.kod || 503).json({ fel: `${e.message}. Du har inte debiterats.` });
+    }
+  });
+}
+oppenDataRutt("/api/jobb", "jobb", q => oppnadata.jobb(q));
+oppenDataRutt("/api/anstallare", "anstallare", q => oppnadata.anstallare(q));
+oppenDataRutt("/api/elpris", "elpris", q => oppnadata.elpris(q));
+oppenDataRutt("/api/vader", "vader", q => oppnadata.vader(q));
+oppenDataRutt("/api/kommunfakta", "kommunfakta", q => {
+  if (!q.kommun) throw Object.assign(new Error("Ange kommun"), { kod: 400 });
+  return oppnadata.kommunfakta(q);
 });
 
 // --- Betald: byggtermer ---

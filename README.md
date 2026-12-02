@@ -121,6 +121,18 @@ GET /api/foretag?orgnr=556540-0677
 
 Analysen visar bland annat median antal anbud, andelen upphandlingar med bara ett anbud, vilka företag som vinner mest och vilka köpare som köper mest. Kontraktsvärden är TED:s uppgifter; för ramavtal är det ofta beräknat maxvärde.
 
+## 🇸🇪 Öppen svensk data
+
+| Tjänst | Pris | Exempel |
+|---|---|---|
+| Jobbannonser med statistik | $0.01 | `GET /api/jobb?q=elektriker&ort=Göteborg&dagar=14` |
+| Arbetsgivare som anställer (leads med orgnr) | $0.05 | `GET /api/anstallare?ort=Trollhättan&dagar=30` |
+| Elpris per timme, billigaste timmarna | $0.001 | `GET /api/elpris?omrade=SE3` |
+| Väder 10 dagar med byggvarningar | $0.002 | `GET /api/vader?ort=Göteborg` eller `?lat=..&lon=..` |
+| Kommunfakta (befolkning 10 år, lediga jobb) | $0.005 | `GET /api/kommunfakta?kommun=Lilla Edet` |
+
+Källor: Arbetsförmedlingen (JobTech), elprisetjustnu.se, SMHI, SCB. Felaktig fråga eller källa nere ger 400/404/503, och då debiteras kunden inte.
+
 ## 🚀 Gå live
 
 1. **Plånbok:** skapa en egen plånbok, till exempel Coinbase Wallet. Agenten behöver **bara adressen** för att ta emot pengar. Ge aldrig ut nyckeln eller återställningsfrasen.
