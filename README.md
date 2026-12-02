@@ -75,6 +75,19 @@ Agenten hämtar öppna uppdrag och bedömer vart och ett:
 
 Sedan löser den uppdraget, skickar in svaret och en x402-faktura. Tavlan kontrollerar svaret automatiskt och betalar fakturan, utan att någon människa är inblandad.
 
+## 🔭 Spanaren
+
+```bash
+npm run spana
+```
+
+Letar varje dag efter nya sätt att tjäna pengar:
+- **x402-marknaden:** tusentals tjänster. Vilka kategorier finns, vad kostar de, och var är konkurrensen låg i våra nischer (bygg, Sverige, upphandlingar)?
+- **GitHub-bounties:** betalda koduppdrag. Skräp och samlingsrepon filtreras bort, och repot måste ha minst 50 stjärnor.
+- **TED:** svenska byggupphandlingar senaste veckan.
+
+Rapporten sparas i `rapporter/ÅÅÅÅ-MM-DD.md` med topp 3 möjligheter och förslag på nästa test. Spanaren föreslår bara. Allt med riktiga pengar, avtal eller nya konton godkänner en människa.
+
 ## Adresser
 
 | Adress | Kostar |

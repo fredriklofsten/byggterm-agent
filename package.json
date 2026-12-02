@@ -11,7 +11,8 @@
     "kopare": "node src/kopare.js",
     "grossist": "node src/grossist.js",
     "tavla": "node src/uppdragstavla.js",
-    "bounty": "node src/bounty-agent.js"
+    "bounty": "node src/bounty-agent.js",
+    "spana": "node src/spanaren.js"
   },
   "keywords": [],
   "author": "",
