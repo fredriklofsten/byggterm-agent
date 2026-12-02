@@ -9,7 +9,7 @@ En AI-agent som **säljer förklaringar av svenska byggtermer till andra AI-agen
 | Steg | Vad | Status |
 |---|---|---|
 | 1 | **Säljaragent**: tjänst som tar betalt per förklaring | ✅ Klar – första köpet gick igenom 2 dec 2026 |
-| 2 | **Köparagent**: AI som själv hittar och köper tjänster | ⏳ |
+| 2 | **Köparagent**: AI som själv hittar och köper tjänster | ✅ Klar |
 | 3 | **Självfinansierande**: agenten betalar sina egna kostnader med intäkterna | ⏳ |
 | 4 | **Bounties**: agenten letar och löser betalda uppdrag | ⏳ |
 
@@ -28,6 +28,20 @@ npm run testa -- armering
 ```
 
 Köparen betalar 0,001 USDC, säljaren får pengarna och du får en länk till transaktionen på Basescan.
+
+## Köparagenten (steg 2)
+
+```bash
+npm run kopare -- "armering, bygglov, takstol"   # köper förklaringar
+npm run kopare -- --upptack                       # listar testnät-tjänster på x402-marknaden
+```
+
+Agenten fattar egna beslut före varje köp:
+1. **Redan köpt?** Då återanvänds svaret gratis.
+2. **Har tjänsten termen?** Det kollas gratis, så agenten betalar aldrig i onödan.
+3. **Ryms det i budgeten?** Max `MAX_PER_KOP_USD` per köp (standard $0.01) och `BUDGET_PER_DAG_USD` per dag (standard $0.05).
+
+En spärr i betalsteget vägrar dessutom alla betalningar på fel nätverk eller över maxpriset. Alla köp loggas i `kop-logg.json`.
 
 ## Adresser
 

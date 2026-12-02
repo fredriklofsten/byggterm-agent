@@ -7,7 +7,8 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node src/server.js",
     "ny-planbok": "node scripts/ny-planbok.js",
-    "testa": "node scripts/testa-kop.js"
+    "testa": "node scripts/testa-kop.js",
+    "kopare": "node src/kopare.js"
   },
   "keywords": [],
   "author": "",
