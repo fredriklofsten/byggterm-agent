@@ -1,0 +1,22 @@
+# Render: skapar säljaragenten som webbtjänst (gratisnivån räcker att börja med).
+# Hemliga värden (PAY_TO) fyller du i på Render, de ligger aldrig i koden.
+services:
+  - type: web
+    name: byggterm-agent
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NETWORK
+        value: eip155:84532   # testnät först. Byt till eip155:8453 för riktig USDC.
+      - key: PAY_TO
+        sync: false           # din plånboksadress (bara adressen, aldrig nyckeln)
+      - key: PRIS
+        value: $0.001
+      - key: PRIS_UPPHANDLING
+        value: $0.01
+      - key: NODE_VERSION
+        value: "22"

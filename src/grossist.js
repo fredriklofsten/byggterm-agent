@@ -3,24 +3,21 @@
 
 import "dotenv/config";
 import express from "express";
-import { paymentMiddleware, x402ResourceServer } from "@x402/express";
-import { ExactEvmScheme } from "@x402/evm/exact/server";
-import { HTTPFacilitatorClient } from "@x402/core/server";
+import { paymentMiddleware } from "@x402/express";
+import { skapaResursServer } from "./betalning.js";
 import { privateKeyToAccount } from "viem/accounts";
 import { grossistTermer, grossistSok } from "./grossist-termer.js";
 
 const PORT = process.env.GROSSIST_PORT || 4022;
 const NETWORK = process.env.NETWORK || "eip155:84532";
 const PRIS = process.env.GROSSIST_PRIS || "$0.0005";
-const FACILITATOR = process.env.FACILITATOR_URL || "https://facilitator.payai.network";
 const PAY_TO = process.env.GROSSIST_PAY_TO
   || (process.env.KOPARE_PRIVATE_KEY && privateKeyToAccount(process.env.KOPARE_PRIVATE_KEY).address);
 
 if (!PAY_TO) { console.error("❌ GROSSIST_PAY_TO saknas"); process.exit(1); }
 
 const app = express();
-const server = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR }))
-  .register(NETWORK, new ExactEvmScheme());
+const server = skapaResursServer(NETWORK);
 
 app.use(paymentMiddleware({
   "GET /api/forklara": {

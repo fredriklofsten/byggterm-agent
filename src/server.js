@@ -5,19 +5,21 @@
 import "dotenv/config";
 import fs from "node:fs";
 import express from "express";
-import { paymentMiddleware, x402ResourceServer } from "@x402/express";
-import { ExactEvmScheme } from "@x402/evm/exact/server";
-import { HTTPFacilitatorClient } from "@x402/core/server";
+import { paymentMiddleware } from "@x402/express";
+import { declareDiscoveryExtension } from "@x402/extensions/bazaar";
 import { sokTerm, allaTermer } from "./byggtermer.js";
 import { skapaKassa } from "./kassa.js";
+import { skapaResursServer } from "./betalning.js";
+import { hamtaUpphandlingar, filtrera, CPV, LAN } from "./ted.js";
+import { panelHtml } from "./panel.js";
 
 const PORT = process.env.PORT || 4021;
 const PAY_TO = process.env.PAY_TO;                       // Agentens plånbok (dit intäkterna går)
 const NETWORK = process.env.NETWORK || "eip155:84532";   // Base Sepolia = testnät
 const PRIS = process.env.PRIS || "$0.001";               // Pris per förklaring
-// Facilitatorn betalar gasavgiften och för över pengarna. PayAI:s är gratis på testnätet.
-// Alternativ: https://x402.org/facilitator (Coinbase) – den hade slut på test-ETH 2026-12-02.
-const FACILITATOR = process.env.FACILITATOR_URL || "https://facilitator.payai.network";
+const PRIS_UPPHANDLING = process.env.PRIS_UPPHANDLING || "$0.01"; // Pris per upphandlingssökning
+const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
+const TESTNAT = NETWORK === "eip155:84532";
 const GROSSIST = process.env.GROSSIST_URL || "http://localhost:4022";
 const KASSA_RESERV_USD = Number(process.env.KASSA_RESERV_USD || 0.001); // rör aldrig de sista pengarna
 const MAX_INKOP_USD = Number(process.env.MAX_INKOP_USD || 0.0008);      // köp aldrig dyrare än detta
@@ -29,8 +31,8 @@ if (!PAY_TO) {
   console.error("❌ PAY_TO saknas. Kör först:  npm run ny-planbok");
   process.exit(1);
 }
-if (NETWORK !== "eip155:84532") {
-  console.warn("⚠️  Du kör INTE på testnätet. Riktiga pengar gäller!");
+if (!TESTNAT) {
+  console.warn("⚠️  RIKTIGA NÄTET: kunder betalar med riktig USDC.");
 }
 
 const prisSomTal = Number(PRIS.replace("$", ""));
@@ -39,10 +41,12 @@ const sparaJson = (fil, data) => fs.writeFileSync(fil, JSON.stringify(data, null
 
 // Ekonomi och lager sparas på disk så att de överlever omstart
 const ekonomi = lasJson(EKONOMI_FIL, { forsaljningar: 0, intakterUSD: 0, inkop: 0, kostnaderUSD: 0, inkopslogg: [] });
+ekonomi.perTjanst ||= {};
 const lager = lasJson(LAGER_FIL, {});
 
-// Kassan finns bara om agenten har sin egen nyckel (då kan den köpa själv)
-const kassa = process.env.SALJARE_PRIVATE_KEY
+// Kassan finns bara om agenten har sin egen nyckel (då kan den köpa själv).
+// På riktiga nätet räcker en mottagaradress – inköp kräver uttryckligt TILLAT_INKOP=1.
+const kassa = process.env.SALJARE_PRIVATE_KEY && (TESTNAT || process.env.TILLAT_INKOP === "1")
   ? skapaKassa({ privatNyckel: process.env.SALJARE_PRIVATE_KEY, network: NETWORK, maxPerInkopUSD: MAX_INKOP_USD })
   : null;
 
@@ -89,19 +93,58 @@ async function skaffaFranGrossist(term) {
   }
 }
 
+import { createPublicClient, http, erc20Abi } from "viem";
+import { base, baseSepolia } from "viem/chains";
+const kedja = TESTNAT
+  ? { chain: baseSepolia, usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e" }
+  : { chain: base, usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" };
+const lasKlient = createPublicClient({ chain: kedja.chain, transport: http() });
+async function saldoForAdress(adress) {
+  const b = await lasKlient.readContract({ address: kedja.usdc, abi: erc20Abi, functionName: "balanceOf", args: [adress] });
+  return Number(b) / 1e6;
+}
+
 const app = express();
 
-const facilitator = new HTTPFacilitatorClient({ url: FACILITATOR });
-const resursServer = new x402ResourceServer(facilitator).register(NETWORK, new ExactEvmScheme());
+const resursServer = skapaResursServer(NETWORK);
 
-// Betalväggen: bara /api/forklara kostar pengar
+// Betalväggen. serviceName, tags och bazaar-tillägget gör tjänsterna sökbara på x402-marknaden.
 app.use(
   paymentMiddleware(
     {
       "GET /api/forklara": {
         accepts: [{ scheme: "exact", price: PRIS, network: NETWORK, payTo: PAY_TO }],
-        description: "Förklaring av en svensk byggterm med exempel från bygget",
+        resource: `${PUBLIK_URL}/api/forklara`,
+        description: "Swedish construction term explained (Swedish), with a practical site example. Förklaring av svensk byggterm.",
         mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "construction", "glossary", "swedish"],
+        extensions: declareDiscoveryExtension({
+          input: { term: "armering" },
+          inputSchema: { properties: { term: { type: "string", description: "Swedish construction term" } }, required: ["term"] },
+          output: { example: { hittad: true, term: "Armering", forklaring: "Stålstänger som gjuts in i betong...", exempel: "..." } },
+        }),
+      },
+      "GET /api/upphandlingar": {
+        accepts: [{ scheme: "exact", price: PRIS_UPPHANDLING, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/upphandlingar`,
+        description: "Swedish public procurement tenders (last 1-30 days) filtered by category (CPV), county (län) and keyword. Open tenders with deadline and estimated value in SEK. Svenska offentliga upphandlingar.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "procurement", "tenders", "public-sector", "construction"],
+        extensions: declareDiscoveryExtension({
+          input: { kategori: "45", lan: "Västra Götaland", sok: "", dagar: "7", oppna: "1" },
+          inputSchema: {
+            properties: {
+              kategori: { type: "string", description: "CPV division (e.g. 45 = construction, 90 = cleaning, 72 = IT) or Swedish category name" },
+              lan: { type: "string", description: "Swedish county, e.g. Stockholm, Skåne, Västra Götaland" },
+              sok: { type: "string", description: "Keyword in title or buyer" },
+              dagar: { type: "string", description: "Days back, 1-30 (default 7)" },
+              oppna: { type: "string", description: "1 = only open tenders with future deadline" },
+            },
+          },
+          output: { example: { antal: 1, upphandlingar: [{ titel: "Snickeriarbeten – Specialsnickerier", kopare: "Kulturförvaltningen", lan: ["Stockholm"], sistaAnbudsdag: "2027-01-14", uppskattatVardeSEK: 8000000, url: "https://ted.europa.eu/sv/notice/817562-2026" }] } },
+        }),
       },
     },
     resursServer,
@@ -115,12 +158,17 @@ app.get("/", (req, res) => {
     beskrivning: "Förklarar svenska bygg- och anläggningstermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
-    betaltjanst: "GET /api/forklara?term=armering",
-    gratis: ["GET /", "GET /api/termer", "GET /api/statistik"],
+    betaltjanster: {
+      "GET /api/forklara?term=armering": PRIS,
+      "GET /api/upphandlingar?kategori=45&lan=Skåne&oppna=1": PRIS_UPPHANDLING,
+    },
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/statistik", "GET /panel"],
   });
 });
 
 // Allt agenten kan leverera: egna termer + inköpta + det den kan skaffa från grossisten
+app.get("/panel", (req, res) => res.type("html").send(panelHtml()));
+
 app.get("/api/termer", (req, res) => {
   const alla = new Set([...allaTermer(), ...Object.values(lager).map(t => t.term), ...(kassa ? grossistKatalog : [])]);
   const termer = [...alla].sort((a, b) => a.localeCompare(b, "sv"));
@@ -135,13 +183,64 @@ app.get("/api/statistik", async (req, res) => {
     inkop: ekonomi.inkop,
     kostnaderUSD: ekonomi.kostnaderUSD,
     vinstUSD: vinst,
-    kassaPaBlockkedjanUSD: kassa ? await kassa.saldoUSD().catch(() => null) : null,
+    kassaPaBlockkedjanUSD: await saldoForAdress(PAY_TO).catch(() => null),
+    perTjanst: ekonomi.perTjanst,
+    natverk: TESTNAT ? "testnät (låtsaspengar)" : "riktiga nätet (USDC)",
+    mottagare: PAY_TO,
     termerILager: Object.keys(lager).length,
     senasteInkop: ekonomi.inkopslogg.slice(-5),
   });
 });
 
-// --- Betald ---
+function raknaForsaljning(res, tjanst, prisText) {
+  res.on("finish", () => {
+    if (res.statusCode !== 200) return; // ingen leverans = ingen betalning
+    const pris = Number(String(prisText).replace("$", ""));
+    ekonomi.forsaljningar++;
+    ekonomi.intakterUSD = +(ekonomi.intakterUSD + pris).toFixed(6);
+    const t = (ekonomi.perTjanst[tjanst] ||= { antal: 0, intakterUSD: 0 });
+    t.antal++; t.intakterUSD = +(t.intakterUSD + pris).toFixed(6);
+    ekonomi.senasteForsaljning = new Date().toISOString();
+    sparaJson(EKONOMI_FIL, ekonomi);
+  });
+}
+
+// Gratis smakprov: hur många upphandlingar finns per kategori och län? (lockar köpare)
+app.get("/api/upphandlingar/oversikt", async (req, res) => {
+  try {
+    const dagar = Math.min(30, Math.max(1, Number(req.query.dagar) || 7));
+    const { totalt, upphandlingar } = await hamtaUpphandlingar({ dagar });
+    const raknaPer = f => upphandlingar.reduce((m, u) => { for (const k of [].concat(f(u))) m[k] = (m[k] || 0) + 1; return m; }, {});
+    res.json({
+      dagar, totalt,
+      oppnaNu: filtrera(upphandlingar, { baraOppna: true }).length,
+      perKategori: raknaPer(u => u.kategori),
+      perLan: raknaPer(u => u.lan.length ? u.lan : ["Okänt"]),
+      kategorikoder: CPV, lan: Object.values(LAN),
+      kop: `GET /api/upphandlingar?kategori=45&lan=Skåne&oppna=1 (${PRIS_UPPHANDLING})`,
+    });
+  } catch (e) {
+    res.status(503).json({ fel: e.message });
+  }
+});
+
+// --- Betald: upphandlingar ---
+app.get("/api/upphandlingar", async (req, res) => {
+  try {
+    const dagar = Math.min(30, Math.max(1, Number(req.query.dagar) || 7));
+    const { upphandlingar } = await hamtaUpphandlingar({ dagar });
+    const traffar = filtrera(upphandlingar, {
+      kategori: req.query.kategori, lan: req.query.lan, sok: req.query.sok, baraOppna: req.query.oppna === "1",
+    }).sort((a, b) => (a.sistaAnbudsdag || "9999").localeCompare(b.sistaAnbudsdag || "9999"));
+    raknaForsaljning(res, "upphandlingar", PRIS_UPPHANDLING);
+    res.json({ dagar, antal: traffar.length, kalla: "TED (EU)", upphandlingar: traffar.slice(0, 100) });
+  } catch (e) {
+    // TED nere = vi kan inte leverera = kunden debiteras inte
+    res.status(503).json({ fel: `Kunde inte hämta upphandlingar just nu: ${e.message}. Du har inte debiterats.` });
+  }
+});
+
+// --- Betald: byggtermer ---
 app.get("/api/forklara", async (req, res) => {
   const term = String(req.query.term || "");
   let svar = sokTerm(term) || hittaILager(term);
@@ -153,13 +252,7 @@ app.get("/api/forklara", async (req, res) => {
     else console.log(`⏭️  Kunde inte skaffa "${term}": ${inkop.orsak}`);
   }
 
-  // Räknas som såld först när kundens pengar faktiskt överförts
-  res.on("finish", () => {
-    if (res.statusCode !== 200) return;
-    ekonomi.forsaljningar++;
-    ekonomi.intakterUSD = +(ekonomi.intakterUSD + prisSomTal).toFixed(6);
-    sparaJson(EKONOMI_FIL, ekonomi);
-  });
+  raknaForsaljning(res, "byggtermer", PRIS);
 
   // Kan vi inte leverera svarar vi 404 – då dras ingen betalning från kunden (x402 avbryter den)
   if (!svar) {
@@ -175,6 +268,7 @@ app.listen(PORT, async () => {
   console.log(`🏗️  Byggterm-agenten kör på http://localhost:${PORT}`);
   console.log(`   Pris: ${PRIS} per förklaring • Nätverk: ${NETWORK}`);
   console.log(`   Pengar går till: ${PAY_TO}`);
+  console.log(`   Upphandlingar: ${PRIS_UPPHANDLING}/sökning • Panel: ${PUBLIK_URL}/panel`);
   if (kassa) {
     console.log(`   💰 Självfinansierande: kassa ${await kassa.saldoUSD().catch(() => "?")} USDC, reserv ${KASSA_RESERV_USD}, grossist ${grossistKatalog.length ? "ansluten" : "ej nåbar"}`);
   }

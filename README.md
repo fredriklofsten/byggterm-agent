@@ -1,5 +1,7 @@
 # 🏗️ Byggterm-agenten
 
+> **Två betaltjänster för AI-agenter:** förklaringar av svenska byggtermer ($0.001) och **svenska offentliga upphandlingar** per kategori, län och sökord ($0.01). Betalning sker med x402 och USDC. Tjänsterna är sökbara på x402-marknaden (Bazaar).
+
 En AI-agent som **säljer förklaringar av svenska byggtermer till andra AI-agenter** och tar betalt per fråga med [x402](https://www.x402.org), Coinbases öppna betalprotokoll för maskiner.
 
 > ⚠️ Körs på **testnätet Base Sepolia**. Pengarna är låtsas-USDC utan värde.
@@ -88,6 +90,28 @@ Letar varje dag efter nya sätt att tjäna pengar:
 
 Rapporten sparas i `rapporter/ÅÅÅÅ-MM-DD.md` med topp 3 möjligheter och förslag på nästa test. Spanaren föreslår bara. Allt med riktiga pengar, avtal eller nya konton godkänner en människa.
 
+## 📋 Upphandlingstjänsten
+
+Data från EU:s TED-databas: cirka 500 nya svenska upphandlingar per vecka i cirka 40 kategorier, med län, sista anbudsdag och uppskattat värde.
+
+```
+GET /api/upphandlingar/oversikt                          # gratis: antal per kategori och län
+GET /api/upphandlingar?kategori=45&lan=Skåne&oppna=1     # $0.01: byggupphandlingar i Skåne som är öppna nu
+GET /api/upphandlingar?kategori=90&sok=städ              # städupphandlingar
+```
+
+`kategori` = CPV-huvudgrupp (45 bygg, 71 konsult, 72 IT, 90 städ/avfall, 85 vård…) eller kategorinamn. Kan tjänsten inte hämta data svarar den 503, och då debiteras kunden inte.
+
+## 🚀 Gå live
+
+1. **Plånbok:** skapa en egen plånbok, till exempel Coinbase Wallet. Agenten behöver **bara adressen** för att ta emot pengar. Ge aldrig ut nyckeln eller återställningsfrasen.
+2. **Server:** skapa ett konto på [render.com](https://render.com), välj *New → Blueprint* och peka på det här repot. `render.yaml` sköter resten. Fyll i `PAY_TO` med din adress.
+3. **Testa online på testnätet** (standard), med `npm run testa` mot den nya adressen (`TJANST_URL=https://...`).
+4. **Riktiga pengar:** ändra `NETWORK` till `eip155:8453` på Render. Gör ett eget testköp för några ören. Efter första betalningen listas tjänsten automatiskt på x402-marknaden.
+5. Panelen finns på `https://<din-adress>/panel`.
+
+Betaltjänsterna (facilitatorerna) byts automatiskt om en slutar fungera (`src/betalning.js`).
+
 ## Adresser
 
 | Adress | Kostar |
@@ -95,6 +119,9 @@ Rapporten sparas i `rapporter/ÅÅÅÅ-MM-DD.md` med topp 3 möjligheter och fö
 | `GET /` | Gratis: beskrivning av tjänsten |
 | `GET /api/termer` | Gratis: lista över alla termer |
 | `GET /api/statistik` | Gratis: hur mycket agenten tjänat |
+| `GET /panel` | Gratis: instrumentpanel i mobilen |
+| `GET /api/upphandlingar/oversikt` | Gratis: upphandlingar per kategori och län |
+| `GET /api/upphandlingar?...` | **$0.01** via x402 |
 | `GET /api/forklara?term=armering` | **$0.001** via x402 |
 
 ## Facilitator

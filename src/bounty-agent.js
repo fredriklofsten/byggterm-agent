@@ -8,15 +8,13 @@
 import "dotenv/config";
 import fs from "node:fs";
 import express from "express";
-import { paymentMiddleware, x402ResourceServer } from "@x402/express";
-import { ExactEvmScheme } from "@x402/evm/exact/server";
-import { HTTPFacilitatorClient } from "@x402/core/server";
+import { paymentMiddleware } from "@x402/express";
+import { skapaResursServer } from "./betalning.js";
 import { sokTerm } from "./byggtermer.js";
 import { skapaKassa } from "./kassa.js";
 
 const NETWORK = process.env.NETWORK || "eip155:84532";
 const PAY_TO = process.env.PAY_TO;
-const FACILITATOR = process.env.FACILITATOR_URL || "https://facilitator.payai.network";
 const TAVLA = process.env.TAVLA_URL || "http://localhost:4023";
 const GROSSIST = process.env.GROSSIST_URL || "http://localhost:4022";
 const PORT = process.env.BOUNTY_PORT || 4024;
@@ -38,8 +36,7 @@ const kassa = skapaKassa({ privatNyckel: process.env.SALJARE_PRIVATE_KEY, networ
 // ---------- Fakturor: tavlan betalar dessa via x402 ----------
 const fakturor = new Map(); // fakturanummer -> belopp i USD
 const app = express();
-const server = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR }))
-  .register(NETWORK, new ExactEvmScheme());
+const server = skapaResursServer(NETWORK);
 app.use(paymentMiddleware({
   "GET /faktura": {
     accepts: [{
