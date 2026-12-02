@@ -12,12 +12,14 @@ import { skapaKassa } from "./kassa.js";
 import { skapaResursServer } from "./betalning.js";
 import { hamtaUpphandlingar, filtrera, CPV, LAN } from "./ted.js";
 import { panelHtml } from "./panel.js";
+import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
 const PAY_TO = process.env.PAY_TO;                       // Agentens plånbok (dit intäkterna går)
 const NETWORK = process.env.NETWORK || "eip155:84532";   // Base Sepolia = testnät
 const PRIS = process.env.PRIS || "$0.001";               // Pris per förklaring
 const PRIS_UPPHANDLING = process.env.PRIS_UPPHANDLING || "$0.01"; // Pris per upphandlingssökning
+const PRIS_ANALYS = process.env.PRIS_ANALYS || "$0.05";           // Pris per tilldelningsanalys/företagsprofil
 const PUBLIK_URL = (process.env.PUBLIK_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, "");
 const TESTNAT = NETWORK === "eip155:84532";
 const GROSSIST = process.env.GROSSIST_URL || "http://localhost:4022";
@@ -159,6 +161,45 @@ app.use(
           output: { example: { antal: 1, upphandlingar: [{ titel: "Snickeriarbeten – Specialsnickerier", kopare: "Kulturförvaltningen", lan: ["Stockholm"], sistaAnbudsdag: "2027-01-14", uppskattatVardeSEK: 8000000, url: "https://ted.europa.eu/sv/notice/817562-2026" }] } },
         }),
       },
+      "GET /api/tilldelningar": {
+        accepts: [{ scheme: "exact", price: PRIS_ANALYS, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/tilldelningar`,
+        description: "Swedish public procurement award analysis: who won, contract values (SEK), number of bids, top winners and buyers, filtered by category (CPV), county and keyword, last 1-90 days. Vem vann svenska upphandlingar.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "procurement", "awards", "competitor-intelligence", "market-data"],
+        extensions: declareDiscoveryExtension({
+          input: { kategori: "45", lan: "Skåne", sok: "", dagar: "30" },
+          inputSchema: {
+            properties: {
+              kategori: { type: "string", description: "CPV division (45 construction, 90 cleaning, 72 IT, 71 engineering) or Swedish category name" },
+              lan: { type: "string", description: "Swedish county, e.g. Stockholm, Skåne, Västra Götaland" },
+              sok: { type: "string", description: "Keyword in title, buyer or winner" },
+              dagar: { type: "string", description: "Days back, 1-90 (default 30)" },
+            },
+          },
+          output: { example: { analys: { antalTilldelningar: 80, medianAntalAnbud: 4, flestVinster: [{ foretag: "Peab Sverige AB", vinster: 3, anbud: 10, vinstandel: 0.3 }] }, tilldelningar: [] } },
+        }),
+      },
+      "GET /api/foretag": {
+        accepts: [{ scheme: "exact", price: PRIS_ANALYS, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/foretag`,
+        description: "Public procurement track record for a Swedish company: tenders bid, won and lost, win rate, contract value, main competitors and buyers (last 1-90 days, EU TED data). Företagsprofil i offentlig upphandling.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["sweden", "procurement", "company-profile", "competitor-intelligence"],
+        extensions: declareDiscoveryExtension({
+          input: { namn: "Peab", orgnr: "", dagar: "90" },
+          inputSchema: {
+            properties: {
+              namn: { type: "string", description: "Company name (partial match)" },
+              orgnr: { type: "string", description: "Swedish organisation number, e.g. 556540-0677" },
+              dagar: { type: "string", description: "Days back, 1-90 (default 90)" },
+            },
+          },
+          output: { example: { sokning: "Peab", deltog: 10, vann: 3, vinstandel: 0.3, vanligasteKonkurrenter: [{ foretag: "NCC Sverige AB", mot: 4 }] } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -168,14 +209,16 @@ app.use(
 app.get("/", (req, res) => {
   res.json({
     namn: "Byggterm-agenten",
-    beskrivning: "Förklarar svenska bygg- och anläggningstermer. Betala per fråga med x402.",
+    beskrivning: "Svensk upphandlingsdata och byggkunskap för AI-agenter: öppna upphandlingar, vem som vann och till vilket pris, företagsprofiler och byggtermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
     betaltjanster: {
       "GET /api/forklara?term=armering": PRIS,
       "GET /api/upphandlingar?kategori=45&lan=Skåne&oppna=1": PRIS_UPPHANDLING,
+      "GET /api/tilldelningar?kategori=45&lan=Skåne": PRIS_ANALYS,
+      "GET /api/foretag?namn=Peab": PRIS_ANALYS,
     },
-    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/statistik", "GET /panel"],
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/statistik", "GET /panel"],
   });
 });
 
@@ -250,6 +293,62 @@ app.get("/api/upphandlingar", async (req, res) => {
   } catch (e) {
     // TED nere = vi kan inte leverera = kunden debiteras inte
     res.status(503).json({ fel: `Kunde inte hämta upphandlingar just nu: ${e.message}. Du har inte debiterats.` });
+  }
+});
+
+// Gratis smakprov: tilldelningar senaste 30 dagarna (lockar köpare till analysen)
+app.get("/api/tilldelningar/oversikt", async (req, res) => {
+  try {
+    const { totalt, tilldelningar } = await hamtaTilldelningar({ dagar: 30 });
+    const a = analysera(tilldelningar);
+    res.json({
+      dagar: 30, totalt,
+      medianAntalAnbud: a.medianAntalAnbud,
+      andelMedEttAnbud: a.andelMedEttAnbud,
+      perKategori: tilldelningar.reduce((m, u) => (m[u.kategori] = (m[u.kategori] || 0) + 1, m), {}),
+      flestVinsterTopp3: a.flestVinster.slice(0, 3).map(f => ({ foretag: f.foretag, vinster: f.vinster })),
+      kop: {
+        [`GET /api/tilldelningar?kategori=45&lan=Skåne (${PRIS_ANALYS})`]: "full marknadsanalys och alla tilldelningar",
+        [`GET /api/foretag?namn=Peab (${PRIS_ANALYS})`]: "företagets vinster, förluster och konkurrenter",
+      },
+      notering: "Kontraktsvärden enligt TED; för ramavtal är det ofta beräknat maxvärde.",
+    });
+  } catch (e) {
+    res.status(503).json({ fel: e.message });
+  }
+});
+
+// --- Betald: tilldelningsanalys ---
+app.get("/api/tilldelningar", async (req, res) => {
+  try {
+    const { dagar, tilldelningar } = await hamtaTilldelningar({ dagar: req.query.dagar || 30 });
+    const urval = filtreraTilldelningar(tilldelningar, { kategori: req.query.kategori, lan: req.query.lan, sok: req.query.sok })
+      .sort((a, b) => (b.kontraktsvarde || 0) - (a.kontraktsvarde || 0));
+    raknaForsaljning(res, "tilldelningar", PRIS_ANALYS);
+    res.json({ dagar, kalla: "TED (EU)", analys: analysera(urval), tilldelningar: urval.slice(0, 150),
+      notering: "Kontraktsvärden enligt TED; för ramavtal är det ofta beräknat maxvärde." });
+  } catch (e) {
+    res.status(503).json({ fel: `Kunde inte hämta tilldelningar just nu: ${e.message}. Du har inte debiterats.` });
+  }
+});
+
+// --- Betald: företagsprofil ---
+app.get("/api/foretag", async (req, res) => {
+  const namn = String(req.query.namn || "").trim();
+  const orgnr = String(req.query.orgnr || "").trim();
+  if (namn.length < 2 && !orgnr) {
+    return res.status(400).json({ fel: "Ange namn (minst 2 tecken) eller orgnr. Du har inte debiterats." });
+  }
+  try {
+    const { dagar, tilldelningar } = await hamtaTilldelningar({ dagar: req.query.dagar || 90 });
+    const profil = foretagsprofil(tilldelningar, { namn, orgnr });
+    if (!profil.deltog) {
+      return res.status(404).json({ fel: `Hittade inga upphandlingar för "${namn || orgnr}" senaste ${dagar} dagarna. Du har inte debiterats.` });
+    }
+    raknaForsaljning(res, "foretagsprofiler", PRIS_ANALYS);
+    res.json({ dagar, kalla: "TED (EU)", ...profil });
+  } catch (e) {
+    res.status(503).json({ fel: `Kunde inte hämta data just nu: ${e.message}. Du har inte debiterats.` });
   }
 });
 

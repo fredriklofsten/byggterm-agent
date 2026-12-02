@@ -108,6 +108,19 @@ GET /api/upphandlingar?kategori=90&sok=städ              # städupphandlingar
 
 `kategori` = CPV-huvudgrupp (45 bygg, 71 konsult, 72 IT, 90 städ/avfall, 85 vård…) eller kategorinamn. Kan tjänsten inte hämta data svarar den 503, och då debiteras kunden inte.
 
+## 🏆 Tilldelningsanalys och företagsprofiler
+
+Vem vann svenska offentliga upphandlingar, till vilket pris och mot hur många? Ungefär 850 tilldelningsbeslut per månad från TED.
+
+```
+GET /api/tilldelningar/oversikt                       # gratis: antal, konkurrens, topp 3 vinnare
+GET /api/tilldelningar?kategori=45&lan=Skåne&dagar=30 # $0.05: marknadsanalys + alla tilldelningar
+GET /api/foretag?namn=NCC                             # $0.05: vinster, förluster, vinstandel, konkurrenter
+GET /api/foretag?orgnr=556540-0677
+```
+
+Analysen visar bland annat median antal anbud, andelen upphandlingar med bara ett anbud, vilka företag som vinner mest och vilka köpare som köper mest. Kontraktsvärden är TED:s uppgifter; för ramavtal är det ofta beräknat maxvärde.
+
 ## 🚀 Gå live
 
 1. **Plånbok:** skapa en egen plånbok, till exempel Coinbase Wallet. Agenten behöver **bara adressen** för att ta emot pengar. Ge aldrig ut nyckeln eller återställningsfrasen.
