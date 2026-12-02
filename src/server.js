@@ -17,6 +17,7 @@ import * as foretagshandelser from "./foretagshandelser.js";
 import * as trafikverket from "./trafikverket.js";
 import * as eu from "./eu.js";
 import * as nordic from "./nordic.js";
+import * as globalt from "./global.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -39,6 +40,10 @@ const PRISER = {
   euAwards: process.env.PRIS_EU_AWARDS || "$0.05",
   euCompany: process.env.PRIS_EU_COMPANY || "$0.05",
   nordicNew: process.env.PRIS_NORDIC_NEW || "$0.05",
+  globalTenders: process.env.PRIS_GLOBAL_TENDERS || "$0.02",
+  globalAwards: process.env.PRIS_GLOBAL_AWARDS || "$0.05",
+  fx: process.env.PRIS_FX || "$0.001",
+  weather: process.env.PRIS_WEATHER || "$0.002",
   nordicInsolvency: process.env.PRIS_NORDIC_INSOLVENCY || "$0.05",
   tag: process.env.PRIS_TAG || "$0.002",
 };
@@ -488,6 +493,77 @@ app.use(
           output: { example: { total: 1463, byCountry: [{ name: "SE", count: 857 }, { name: "NO", count: 357 }, { name: "FI", count: 249 }] } },
         }),
       },
+      "GET /api/global/tenders": {
+        accepts: [{ scheme: "exact", price: PRISER.globalTenders, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/global/tenders`,
+        description: "Worldwide public tenders in one query: EU (TED), UK (Find a Tender), Canada (CanadaBuys) and World Bank-financed procurement in 100+ countries (Africa, Asia, Latin America). Filter by keyword, country and days; deadlines and links.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["global", "procurement", "tenders", "world-bank", "uk", "canada", "eu", "b2g", "international-business"],
+        extensions: declareDiscoveryExtension({
+          input: { q: "construction", country: "", sources: "", days: "7", open: "1" },
+          inputSchema: { properties: {
+            q: { type: "string", description: "Keyword, e.g. construction, software, medical, solar" },
+            country: { type: "string", description: "ISO2 country code: EU countries→TED, GB→UK, CA→Canada, any other (e.g. KE, IN, BR)→World Bank" },
+            sources: { type: "string", description: "Comma list of eu, uk, ca, wb (default all)" },
+            days: { type: "string", description: "Days back, 1-90 (default 7)" },
+            open: { type: "string", description: "1 = only future deadlines (EU, UK)" },
+          } },
+          output: { example: { total: 214, sources: { eu: { ok: true, results: 100 }, wb: { ok: true, results: 100 } }, tenders: [{ source: "World Bank", country: "Kenya", title: "Construction of roads...", deadline: "2026-12-20" }] } },
+        }),
+      },
+      "GET /api/global/awards": {
+        accepts: [{ scheme: "exact", price: PRISER.globalAwards, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/global/awards`,
+        description: "Who won public contracts worldwide: EU (TED), UK (Find a Tender), USA (USAspending federal contracts) and Australia (AusTender) in one query, with values, buyers and top winners. Competitor and market intelligence across continents.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["global", "procurement", "contract-awards", "usa", "uk", "australia", "eu", "competitor-intelligence"],
+        extensions: declareDiscoveryExtension({
+          input: { q: "software", country: "", sources: "", days: "14", minValue: "" },
+          inputSchema: { properties: {
+            q: { type: "string", description: "Keyword (title, buyer or winner)" },
+            country: { type: "string", description: "ISO2: EU countries, GB, US or AU" },
+            sources: { type: "string", description: "Comma list of eu, uk, us, au (default all)" },
+            days: { type: "string", description: "Days back, 1-90 (default 14)" },
+            minValue: { type: "string", description: "Minimum contract value (original currency)" },
+          } },
+          output: { example: { total: 288, topWinners: [{ company: "CDW GOVERNMENT LLC", wins: 6 }], awards: [{ source: "USA/USAspending", winners: ["..."], value: 147400, currency: "USD" }] } },
+        }),
+      },
+      "GET /api/fx": {
+        accepts: [{ scheme: "exact", price: PRISER.fx, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/fx`,
+        description: "Official ECB reference exchange rates for ~30 currencies, latest or historical date.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["fx", "currency", "exchange-rates", "finance"],
+        extensions: declareDiscoveryExtension({
+          input: { base: "USD", symbols: "EUR,SEK", date: "" },
+          inputSchema: { properties: {
+            base: { type: "string", description: "Base currency, e.g. USD" },
+            symbols: { type: "string", description: "Comma list of target currencies (default all)" },
+            date: { type: "string", description: "YYYY-MM-DD (default latest)" },
+          } },
+          output: { example: { base: "USD", date: "2026-12-02", rates: { EUR: 0.92115, SEK: 10.3427 } } },
+        }),
+      },
+      "GET /api/weather": {
+        accepts: [{ scheme: "exact", price: PRISER.weather, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/weather`,
+        description: "Worldwide daily weather forecast up to 16 days for any coordinates, with outdoor/construction work warnings (frost, strong gusts, heavy precipitation).",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["weather", "forecast", "global", "construction", "outdoor-work"],
+        extensions: declareDiscoveryExtension({
+          input: { lat: "40.71", lon: "-74.00", days: "7" },
+          inputSchema: { properties: {
+            lat: { type: "string", description: "Latitude" }, lon: { type: "string", description: "Longitude" },
+            days: { type: "string", description: "Forecast days, 1-16 (default 7)" },
+          } },
+          output: { example: { days: [{ date: "2026-12-03", min: -2, max: 5, precipitation: 0, maxGusts: 40, outdoorWorkWarnings: ["frost"] }] } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -497,7 +573,7 @@ app.use(
 app.get("/", (req, res) => {
   res.json({
     namn: "Byggterm-agenten",
-    description: "Swedish, Nordic and EU-wide business data for AI agents: EU public tenders and contract awards, company track records, new companies and bankruptcies, jobs, electricity prices, weather, traffic. Pay per request with x402 (USDC on Base).",
+    description: "Global public procurement (EU, UK, USA, Canada, Australia, World Bank), Nordic company registers and Swedish business data for AI agents: EU public tenders and contract awards, company track records, new companies and bankruptcies, jobs, electricity prices, weather, traffic. Pay per request with x402 (USDC on Base).",
     beskrivning: "Svensk data för AI-agenter: upphandlingar och vinnare, företagsprofiler, nya företag, konkurser, jobbannonser och arbetsgivar-leads, elpriser, byggväder, kommunfakta och byggtermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
@@ -516,6 +592,10 @@ app.get("/", (req, res) => {
       "GET /api/eu/tenders?country=DE&cpv=45&open=1": PRISER.euTenders,
       "GET /api/eu/awards?country=FR&cpv=72&days=30": PRISER.euAwards,
       "GET /api/eu/company?name=Skanska": PRISER.euCompany,
+      "GET /api/global/tenders?q=construction&days=7": PRISER.globalTenders,
+      "GET /api/global/awards?q=software&days=14": PRISER.globalAwards,
+      "GET /api/fx?base=USD&symbols=EUR,SEK": PRISER.fx,
+      "GET /api/weather?lat=40.71&lon=-74.00": PRISER.weather,
       "GET /api/nordic/new-companies?country=NO,FI&industry=construction": PRISER.nordicNew,
       "GET /api/nordic/insolvencies?type=bankruptcy&country=SE,NO,FI": PRISER.nordicInsolvency,
       ...(trafikverket.harNyckel() ? {
@@ -678,6 +758,11 @@ oppenDataRutt("/api/vader", "vader", q => oppnadata.vader(q));
 oppenDataRutt("/api/eu/tenders", "euTenders", q => eu.tenders(q));
 oppenDataRutt("/api/eu/awards", "euAwards", q => eu.awards(q));
 oppenDataRutt("/api/eu/company", "euCompany", q => eu.company(q));
+// --- Global ---
+oppenDataRutt("/api/global/tenders", "globalTenders", q => globalt.tenders(q));
+oppenDataRutt("/api/global/awards", "globalAwards", q => globalt.awards(q));
+oppenDataRutt("/api/fx", "fx", q => globalt.fx(q));
+oppenDataRutt("/api/weather", "weather", q => globalt.weather(q));
 oppenDataRutt("/api/nordic/new-companies", "nordicNew", q => nordic.newCompanies(q));
 oppenDataRutt("/api/nordic/insolvencies", "nordicInsolvency", q => nordic.insolvencies(q));
 app.get("/api/nordic/overview", async (req, res) => {
@@ -732,6 +817,7 @@ await laddaGrossistKatalog();
 setInterval(laddaGrossistKatalog, 5 * 60 * 1000);
 
 app.listen(PORT, async () => {
+  eu.overview().catch(() => {}); // värm upp cachen så att första besökaren slipper vänta
   console.log(`🏗️  Byggterm-agenten kör på http://localhost:${PORT}`);
   console.log(`   Pris: ${PRIS} per förklaring • Nätverk: ${NETWORK}`);
   console.log(`   Pengar går till: ${PAY_TO}`);

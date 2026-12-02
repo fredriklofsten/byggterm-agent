@@ -13,7 +13,7 @@ export const NATVERK = {
 };
 
 // Ordning: först PayAI (gratis på testnätet), sedan Coinbase.
-const STANDARD_FACILITATORER = ["https://facilitator.payai.network", "https://x402.org/facilitator"];
+const STANDARD_FACILITATORER = ["https://facilitator.payai.network", "https://x402.dexter.cash", "https://x402.org/facilitator"];
 
 // En facilitator som provar nästa i listan om den första misslyckas.
 // Dubbel debitering är omöjlig: varje betalning har ett unikt engångsnummer (nonce) på blockkedjan.

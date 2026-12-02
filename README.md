@@ -162,6 +162,17 @@ Free: `GET /api/eu/overview` (~10,000 open tenders and ~9,000 awards per week). 
 
 Free: `GET /api/nordic/overview`. Built weekly by GitHub Actions from Bolagsverket/SCB (SE), Brønnøysundregistrene (NO) and PRH/YTJ (FI) open bulk files (`scripts/bygg_nordisk.py`). Sole proprietors and bankruptcy estates excluded; no contact details stored.
 
+## 🌍 Global (English)
+
+| Service | Price | Example |
+|---|---|---|
+| Tenders worldwide (EU, UK, Canada, World Bank 100+ countries) | $0.02 | `GET /api/global/tenders?q=construction&country=KE&days=30` |
+| Contract awards worldwide (EU, UK, USA, Australia) | $0.05 | `GET /api/global/awards?q=software&days=14` |
+| ECB exchange rates | $0.001 | `GET /api/fx?base=USD&symbols=EUR,SEK` |
+| Weather worldwide, 16 days, outdoor-work warnings | $0.002 | `GET /api/weather?lat=40.71&lon=-74.00` |
+
+Each response lists per-source status, so one slow source never blocks the others. Private individuals listed as suppliers (e.g. in AusTender) are shown as "Individual supplier (name withheld)" and account-number-like strings are removed.
+
 ## 🚀 Gå live
 
 1. **Plånbok:** skapa en egen plånbok, till exempel Coinbase Wallet. Agenten behöver **bara adressen** för att ta emot pengar. Ge aldrig ut nyckeln eller återställningsfrasen.
