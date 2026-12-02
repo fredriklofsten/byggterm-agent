@@ -106,13 +106,6 @@ async function saldoForAdress(adress) {
 
 const app = express();
 
-// Agentkollen (appen på GitHub Pages) får läsa de gratis sidorna, t.ex. /api/statistik
-const GRATIS_FOR_APPAR = ["/", "/api/statistik", "/api/termer", "/api/upphandlingar/oversikt"];
-app.use((req, res, next) => {
-  if (req.method === "GET" && GRATIS_FOR_APPAR.includes(req.path)) res.set("Access-Control-Allow-Origin", "*");
-  next();
-});
-
 const resursServer = skapaResursServer(NETWORK);
 
 // CORS: låter appar på andra adresser (t.ex. Agentkollen) läsa agentens data i webbläsaren.
