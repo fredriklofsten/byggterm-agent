@@ -22,6 +22,7 @@ import * as guide from "./x402guide.js";
 import * as onchain from "./kedja.js";
 import * as webb from "./webblasare.js";
 import { kopplaMcp } from "./mcp.js";
+import * as bevakning from "./bevakning.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -698,7 +699,7 @@ app.get("/", (req, res) => {
         "GET /api/tag?station=Göteborg C": PRISER.tag,
       } : {}),
     },
-    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/nordic/overview", "GET /api/x402/stats", "GET /api/statistik", "GET /panel"],
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/nordic/overview", "GET /api/x402/stats", "GET /bevakning", "GET /api/statistik", "GET /panel"],
   });
 });
 
@@ -928,6 +929,22 @@ app.get("/api/forklara", async (req, res) => {
 
 await laddaGrossistKatalog();
 setInterval(laddaGrossistKatalog, 5 * 60 * 1000);
+
+// --- Upphandlingsbevakning för företag (människor, Stripe-prenumeration) ---
+app.get("/bevakning", (req, res) => res.type("html").send(bevakning.sida()));
+app.get("/api/bevakning/forhandsvisning", async (req, res) => {
+  try { res.json(await bevakning.forhandsvisning(req.query)); }
+  catch (e) { res.status(e.kod || 503).json({ fel: e.message }); }
+});
+app.get("/api/bevakning/exempel", async (req, res) => {
+  try { const val = bevakning.tolkaVal(req.query.val || "SE232_45"); res.type("html").send(bevakning.rapportHtml(val, await bevakning.matchningar(val))); }
+  catch (e) { res.status(503).send(e.message); }
+});
+app.post("/api/bevakning/skicka", async (req, res) => {
+  const hemlig = process.env.BEVAKNING_HEMLIGHET;
+  if (!hemlig || req.get("x-hemlighet") !== hemlig) return res.status(401).json({ fel: "Obehörig" });
+  try { res.json(await bevakning.skickaVeckorapporter()); } catch (e) { res.status(500).json({ fel: e.message }); }
+});
 
 // --- MCP: alla betaltjänster som verktyg för AI-assistenter (betalning per anrop via x402) ---
 kopplaMcp(app, {

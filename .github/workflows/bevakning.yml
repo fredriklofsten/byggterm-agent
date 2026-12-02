@@ -1,0 +1,15 @@
+name: Upphandlingsbevakning – veckoutskick
+on:
+  schedule:
+    - cron: "47 5 * * 1" # måndagar ~06:47 svensk vintertid
+  workflow_dispatch:
+jobs:
+  skicka:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skicka veckorapporter
+        env:
+          HEMLIGHET: ${{ secrets.BEVAKNING_HEMLIGHET }}
+        run: |
+          if [ -z "$HEMLIGHET" ]; then echo "BEVAKNING_HEMLIGHET saknas – hoppar över"; exit 0; fi
+          curl -sf -m 600 -X POST -H "x-hemlighet: $HEMLIGHET" https://byggterm-agent.onrender.com/api/bevakning/skicka
