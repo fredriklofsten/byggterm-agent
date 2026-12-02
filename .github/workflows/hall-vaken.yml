@@ -1,0 +1,24 @@
+# Håller agenten på Render vaken genom att anropa den var 10:e minut.
+# Gratis för publika repon. GitHub kan ibland fördröja schemalagda körningar några minuter.
+name: Håll agenten vaken
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Anropa agenten
+        run: |
+          for i in 1 2 3; do
+            kod=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://byggterm-agent.onrender.com/)
+            echo "Svar: $kod"
+            [ "$kod" = "200" ] && exit 0
+            sleep 10
+          done
+          echo "Agenten svarade inte"
+          exit 1
