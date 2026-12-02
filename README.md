@@ -204,3 +204,16 @@ Facilitatorn betalar gasavgiften och för över pengarna. Standard är PayAI (`h
 - `.env` innehåller privata nycklar och står i `.gitignore`. Ladda aldrig upp den.
 - Använd aldrig testplånböckerna för riktiga pengar.
 - Byte till riktiga pengar (`NETWORK=eip155:8453`) först när allt är testat, med små belopp. Kolla med Skatteverket hur kryptointäkter deklareras.
+
+
+## Verktyg för AI-agenter
+
+| Tjänst | Pris | Vad |
+|---|---|---|
+| `GET /api/x402/find?need=` | $0.005 | Hitta bästa x402-API för en uppgift, rankat efter verkliga betalande kunder |
+| `GET /api/chain/wallet?address=&chain=` | $0.003 | Plånboksöversikt Base/Ethereum (ETH, USDC, USDT, DAI, WETH m.m.) |
+| `GET /api/chain/token?address=` | $0.003 | Fakta om ERC-20-token |
+| `GET /api/chain/ens?name=` | $0.003 | ENS-namn ⇄ adress |
+| `GET /api/chain/transfers?address=` | $0.005 | Senaste tokenöverföringar |
+| `GET /api/web/read?url=` | $0.005 | Webbsida → ren text (respekterar robots.txt och noai) |
+| `GET /api/x402/stats` | gratis | Marknadsöversikt för x402 |

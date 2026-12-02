@@ -18,6 +18,9 @@ import * as trafikverket from "./trafikverket.js";
 import * as eu from "./eu.js";
 import * as nordic from "./nordic.js";
 import * as globalt from "./global.js";
+import * as guide from "./x402guide.js";
+import * as onchain from "./kedja.js";
+import * as webb from "./webblasare.js";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -43,6 +46,12 @@ const PRISER = {
   globalTenders: process.env.PRIS_GLOBAL_TENDERS || "$0.02",
   globalAwards: process.env.PRIS_GLOBAL_AWARDS || "$0.05",
   fx: process.env.PRIS_FX || "$0.001",
+  find: process.env.PRIS_FIND || "$0.005",
+  wallet: process.env.PRIS_WALLET || "$0.003",
+  token: process.env.PRIS_TOKEN || "$0.003",
+  ens: process.env.PRIS_ENS || "$0.003",
+  transfers: process.env.PRIS_TRANSFERS || "$0.005",
+  read: process.env.PRIS_READ || "$0.005",
   weather: process.env.PRIS_WEATHER || "$0.002",
   nordicInsolvency: process.env.PRIS_NORDIC_INSOLVENCY || "$0.05",
   tag: process.env.PRIS_TAG || "$0.002",
@@ -564,6 +573,84 @@ app.use(
           output: { example: { days: [{ date: "2026-12-03", min: -2, max: 5, precipitation: 0, maxGusts: 40, outdoorWorkWarnings: ["frost"] }] } },
         }),
       },
+      "GET /api/x402/find": {
+        accepts: [{ scheme: "exact", price: PRISER.find, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/x402/find`,
+        description: "Find the best x402 paid API for any task: searches the whole x402 Bazaar and ranks by keyword relevance, REAL 30-day unique paying customers, price and recency. Flags services with suspected self-generated bot traffic.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["x402","discovery","api-search","agents","marketplace"],
+        extensions: declareDiscoveryExtension({
+          input: { need: "weather forecast", maxPrice: "0.01", sort: "score", limit: "20" },
+          inputSchema: { properties: { need: { type: "string", description: "What you need, e.g. weather forecast, company data, web search" }, maxPrice: { type: "string", description: "Max price per call in USD" }, sort: { type: "string", description: "score (default), payers or price" }, limit: { type: "string", description: "Max results, 1-50" } } },
+          output: { example: { matches: 507, results: [{ url: "https://...", priceUsd: 0.002, payers30d: 388, suspectedBotTraffic: false }] } },
+        }),
+      },
+      "GET /api/chain/wallet": {
+        accepts: [{ scheme: "exact", price: PRISER.wallet, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/chain/wallet`,
+        description: "Wallet overview on Base or Ethereum: ETH balance, USDC/USDT/DAI/WETH/BTC-token balances plus custom tokens, transaction count, contract or not. Accepts 0x address or .eth name.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["crypto","onchain","wallet","base","ethereum","balances"],
+        extensions: declareDiscoveryExtension({
+          input: { address: "vitalik.eth", chain: "ethereum", tokens: "" },
+          inputSchema: { properties: { address: { type: "string", description: "0x address or ENS name" }, chain: { type: "string", description: "base (default) or ethereum" }, tokens: { type: "string", description: "Optional comma list of extra ERC-20 contracts" } } },
+          output: { example: { native: { symbol: "ETH", balance: "5.80" }, tokens: [{ token: "USDC", balance: "42.19" }] } },
+        }),
+      },
+      "GET /api/chain/token": {
+        accepts: [{ scheme: "exact", price: PRISER.token, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/chain/token`,
+        description: "ERC-20 token facts on Base or Ethereum: name, symbol, decimals, total supply, bytecode size. Facts only, not investment advice.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["crypto","onchain","token","erc20","base","ethereum"],
+        extensions: declareDiscoveryExtension({
+          input: { address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", chain: "base" },
+          inputSchema: { properties: { address: { type: "string", description: "Token contract address" }, chain: { type: "string", description: "base or ethereum" } } },
+          output: { example: { name: "USD Coin", symbol: "USDC", decimals: 6, totalSupply: "4160233880.71" } },
+        }),
+      },
+      "GET /api/chain/ens": {
+        accepts: [{ scheme: "exact", price: PRISER.ens, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/chain/ens`,
+        description: "ENS resolution both ways: .eth name to address (with avatar) or address to primary name.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["crypto","ens","ethereum","identity"],
+        extensions: declareDiscoveryExtension({
+          input: { name: "vitalik.eth" },
+          inputSchema: { properties: { name: { type: "string", description: "ENS name or 0x address" } } },
+          output: { example: { name: "vitalik.eth", address: "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045" } },
+        }),
+      },
+      "GET /api/chain/transfers": {
+        accepts: [{ scheme: "exact", price: PRISER.transfers, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/chain/transfers`,
+        description: "Recent ERC-20 transfers in and out of a wallet on Base or Ethereum (default USDC, any token), last 100-5000 blocks.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["crypto","onchain","transfers","payments","base","ethereum"],
+        extensions: declareDiscoveryExtension({
+          input: { address: "0x...", chain: "base", token: "", blocks: "2000" },
+          inputSchema: { properties: { address: { type: "string", description: "0x address or ENS name" }, chain: { type: "string", description: "base or ethereum" }, token: { type: "string", description: "Token contract (default USDC)" }, blocks: { type: "string", description: "Blocks back, 100-5000" } } },
+          output: { example: { count: 1, transfers: [{ direction: "in", amount: "0.0657", tx: "0x..." }] } },
+        }),
+      },
+      "GET /api/web/read": {
+        accepts: [{ scheme: "exact", price: PRISER.read, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/web/read`,
+        description: "Read any public web page as clean text for AI agents: title, author, language, excerpt and main text (max 20,000 chars). Respects robots.txt and noai opt-outs; private/internal addresses blocked.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["web","scraping","reader","markdown","agents","content-extraction"],
+        extensions: declareDiscoveryExtension({
+          input: { url: "https://en.wikipedia.org/wiki/Concrete" },
+          inputSchema: { properties: { url: { type: "string", description: "Public http(s) URL" } } },
+          output: { example: { title: "Concrete", words: 15861, text: "Concrete is a composite material..." } },
+        }),
+      },
     },
     resursServer,
   ),
@@ -573,7 +660,7 @@ app.use(
 app.get("/", (req, res) => {
   res.json({
     namn: "Byggterm-agenten",
-    description: "Global public procurement (EU, UK, USA, Canada, Australia, World Bank), Nordic company registers and Swedish business data for AI agents: EU public tenders and contract awards, company track records, new companies and bankruptcies, jobs, electricity prices, weather, traffic. Pay per request with x402 (USDC on Base).",
+    description: "Data and tools for AI agents: x402 API finder ranked by real usage, onchain wallet/token data, web page reader, global public procurement (EU, UK, USA, Canada, Australia, World Bank), Nordic company registers and Swedish business data: EU public tenders and contract awards, company track records, new companies and bankruptcies, jobs, electricity prices, weather, traffic. Pay per request with x402 (USDC on Base).",
     beskrivning: "Svensk data för AI-agenter: upphandlingar och vinnare, företagsprofiler, nya företag, konkurser, jobbannonser och arbetsgivar-leads, elpriser, byggväder, kommunfakta och byggtermer. Betala per fråga med x402.",
     pris: PRIS,
     natverk: NETWORK,
@@ -592,6 +679,12 @@ app.get("/", (req, res) => {
       "GET /api/eu/tenders?country=DE&cpv=45&open=1": PRISER.euTenders,
       "GET /api/eu/awards?country=FR&cpv=72&days=30": PRISER.euAwards,
       "GET /api/eu/company?name=Skanska": PRISER.euCompany,
+      "GET /api/x402/find?need=weather": PRISER.find,
+      "GET /api/chain/wallet?address=vitalik.eth&chain=ethereum": PRISER.wallet,
+      "GET /api/chain/token?address=0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913": PRISER.token,
+      "GET /api/chain/ens?name=vitalik.eth": PRISER.ens,
+      "GET /api/chain/transfers?address=0x...&chain=base": PRISER.transfers,
+      "GET /api/web/read?url=https://example.com": PRISER.read,
       "GET /api/global/tenders?q=construction&days=7": PRISER.globalTenders,
       "GET /api/global/awards?q=software&days=14": PRISER.globalAwards,
       "GET /api/fx?base=USD&symbols=EUR,SEK": PRISER.fx,
@@ -603,7 +696,7 @@ app.get("/", (req, res) => {
         "GET /api/tag?station=Göteborg C": PRISER.tag,
       } : {}),
     },
-    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/nordic/overview", "GET /api/statistik", "GET /panel"],
+    gratis: ["GET /", "GET /api/termer", "GET /api/upphandlingar/oversikt", "GET /api/tilldelningar/oversikt", "GET /api/foretagshandelser/oversikt", "GET /api/eu/overview", "GET /api/nordic/overview", "GET /api/x402/stats", "GET /api/statistik", "GET /panel"],
   });
 });
 
@@ -758,6 +851,17 @@ oppenDataRutt("/api/vader", "vader", q => oppnadata.vader(q));
 oppenDataRutt("/api/eu/tenders", "euTenders", q => eu.tenders(q));
 oppenDataRutt("/api/eu/awards", "euAwards", q => eu.awards(q));
 oppenDataRutt("/api/eu/company", "euCompany", q => eu.company(q));
+// --- Agent tools: x402 finder, onchain, web reader ---
+oppenDataRutt("/api/x402/find", "find", q => guide.find(q));
+oppenDataRutt("/api/chain/wallet", "wallet", onchain.skyddaRpc(onchain.wallet));
+oppenDataRutt("/api/chain/token", "token", onchain.skyddaRpc(onchain.token));
+oppenDataRutt("/api/chain/ens", "ens", onchain.skyddaRpc(onchain.ens));
+oppenDataRutt("/api/chain/transfers", "transfers", onchain.skyddaRpc(onchain.transfers));
+oppenDataRutt("/api/web/read", "read", q => webb.read(q));
+app.get("/api/x402/stats", async (req, res) => {
+  try { res.json(await guide.marketStats()); } catch (e) { res.status(503).json({ error: e.message }); }
+});
+
 // --- Global ---
 oppenDataRutt("/api/global/tenders", "globalTenders", q => globalt.tenders(q));
 oppenDataRutt("/api/global/awards", "globalAwards", q => globalt.awards(q));
@@ -818,6 +922,8 @@ setInterval(laddaGrossistKatalog, 5 * 60 * 1000);
 
 app.listen(PORT, async () => {
   eu.overview().catch(() => {}); // värm upp cachen så att första besökaren slipper vänta
+  guide.marketStats().catch(() => {}); // ladda x402-katalogen i bakgrunden
+  setInterval(() => guide.marketStats().catch(() => {}), 5.5 * 3600_000);
   console.log(`🏗️  Byggterm-agenten kör på http://localhost:${PORT}`);
   console.log(`   Pris: ${PRIS} per förklaring • Nätverk: ${NETWORK}`);
   console.log(`   Pengar går till: ${PAY_TO}`);
