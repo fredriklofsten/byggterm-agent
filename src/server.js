@@ -573,6 +573,9 @@ app.get("/api/foretagshandelser/oversikt", async (req, res) => {
              [`GET /api/konkurser?typ=konkurs&bransch=bygg (${PRISER.konkurser})`]: "konkurser, likvidationer, rekonstruktioner" } });
   } catch (e) { res.status(503).json({ fel: e.message }); }
 });
+app.get("/api/halsa", async (req, res) => {
+  res.json({ ok: true, natverk: NETWORK, trafikverket: trafikverket.harNyckel() ? await trafikverket.halsa() : "ingen nyckel" });
+});
 if (trafikverket.harNyckel()) {
   oppenDataRutt("/api/trafik", "trafik", q => trafikverket.trafikstorningar(q));
   oppenDataRutt("/api/tag", "tag", q => trafikverket.tag(q));

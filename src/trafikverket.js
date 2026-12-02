@@ -136,3 +136,21 @@ export async function tag({ station, timmar = 2 }) {
     avgangar, kalla: "Trafikverket",
   };
 }
+
+// Hälsokontroll: liten fråga mot varje objekttyp, returnerar bara status (ingen data)
+export async function halsa() {
+  const res = {};
+  for (const [typ, inneh] of [
+    ["Situation", ""],
+    ["TrainStation", '<FILTER><EQ name="Advertised" value="true"/></FILTER>'],
+    ["TrainAnnouncement", '<FILTER><EQ name="ActivityType" value="Avgang"/></FILTER>'],
+  ]) {
+    try {
+      const rader = await fraga(typ, inneh, { limit: 1 });
+      res[typ] = { ok: true, version: valdVersion[typ], fick: rader.length };
+    } catch (e) {
+      res[typ] = { ok: false, fel: e.message };
+    }
+  }
+  return res;
+}
