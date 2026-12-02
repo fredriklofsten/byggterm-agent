@@ -23,6 +23,8 @@ import * as onchain from "./kedja.js";
 import * as webb from "./webblasare.js";
 import { kopplaMcp } from "./mcp.js";
 import * as bevakning from "./bevakning.js";
+import * as filer from "./filer.js";
+import { timingSafeEqual } from "node:crypto";
 import { hamtaTilldelningar, filtrera as filtreraTilldelningar, analysera, foretagsprofil } from "./tilldelningar.js";
 
 const PORT = process.env.PORT || 4021;
@@ -54,6 +56,9 @@ const PRISER = {
   ens: process.env.PRIS_ENS || "$0.003",
   transfers: process.env.PRIS_TRANSFERS || "$0.005",
   read: process.env.PRIS_READ || "$0.005",
+  pdf: process.env.PRIS_PDF || "$0.01",
+  ocr: process.env.PRIS_OCR || "$0.02",
+  image: process.env.PRIS_IMAGE || "$0.005",
   weather: process.env.PRIS_WEATHER || "$0.002",
   nordicInsolvency: process.env.PRIS_NORDIC_INSOLVENCY || "$0.05",
   tag: process.env.PRIS_TAG || "$0.002",
@@ -163,7 +168,14 @@ app.use((req, res, next) => {
 
 // Betalväggen. serviceName, tags och bazaar-tillägget gör tjänsterna sökbara på x402-marknaden.
 let ruttConfig;
-app.use(
+// RapidAPI tar betalt från sina kunder och skickar anropet vidare med en hemlig nyckel. Sådana anrop slipper x402.
+const RAPID_HEMLIGHET = process.env.RAPIDAPI_PROXY_SECRET || "";
+function viaRapidApi(req) {
+  const h = req.get("x-rapidapi-proxy-secret");
+  if (!RAPID_HEMLIGHET || !h || h.length !== RAPID_HEMLIGHET.length) return false;
+  return timingSafeEqual(Buffer.from(h), Buffer.from(RAPID_HEMLIGHET));
+}
+const betalvagg = (
   paymentMiddleware(
     ruttConfig = {
       "GET /api/forklara": {
@@ -654,10 +666,50 @@ app.use(
           output: { example: { title: "Concrete", words: 15861, text: "Concrete is a composite material..." } },
         }),
       },
+      "GET /api/files/text": {
+        accepts: [{ scheme: "exact", price: PRISER.pdf, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/files/text`,
+        description: "Extract text from a PDF or Word (.docx) file at a public URL: page-separated text, page count and word count (max 25 MB, 100k chars). Optional page ranges.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["pdf","docx","document","text-extraction","files","agents"],
+        extensions: declareDiscoveryExtension({
+          input: { url: "https://arxiv.org/pdf/1706.03762", pages: "1-2" },
+          inputSchema: { properties: { url: { type: "string", description: "Public URL of a PDF or .docx file" }, pages: { type: "string", description: "Optional page ranges, e.g. 1-3,7" } } },
+          output: { example: { format: "pdf", pages: 15, words: 1026, text: "--- Page 1 ---..." } },
+        }),
+      },
+      "GET /api/files/ocr": {
+        accepts: [{ scheme: "exact", price: PRISER.ocr, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/files/ocr`,
+        description: "OCR: read the text in an image (photo, scan, screenshot) at a public URL. Languages eng, swe, deu, fra, spa, nor, dan, fin, ita, nld, pol (combine with +). Returns text and confidence.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["ocr","image-to-text","scan","files","agents"],
+        extensions: declareDiscoveryExtension({
+          input: { url: "https://tesseract.projectnaptha.com/img/eng_bw.png", lang: "eng" },
+          inputSchema: { properties: { url: { type: "string", description: "Public URL of a PNG/JPG/WebP/TIFF image" }, lang: { type: "string", description: "Language code(s), e.g. eng or swe+eng" } } },
+          output: { example: { confidence: 92, text: "Mild Splendour of the various-vested Night!..." } },
+        }),
+      },
+      "GET /api/files/image": {
+        accepts: [{ scheme: "exact", price: PRISER.image, network: NETWORK, payTo: PAY_TO }],
+        resource: `${PUBLIK_URL}/api/files/image`,
+        description: "Convert and resize an image from a public URL to WebP, AVIF, PNG or JPEG. Returns a base64 data URL plus original and new dimensions and sizes.",
+        mimeType: "application/json",
+        serviceName: "Byggterm-agenten",
+        tags: ["image","resize","convert","webp","files","agents"],
+        extensions: declareDiscoveryExtension({
+          input: { url: "https://example.com/photo.jpg", format: "webp", width: "800", quality: "80" },
+          inputSchema: { properties: { url: { type: "string", description: "Public image URL" }, format: { type: "string", description: "webp (default), avif, png or jpeg" }, width: { type: "string", description: "Max width px" }, height: { type: "string", description: "Max height px" }, quality: { type: "string", description: "30-100" }, fit: { type: "string", description: "inside (default) or cover" } } },
+          output: { example: { result: { format: "webp", width: 200, bytes: 11794, dataUrl: "data:image/webp;base64,..." } } },
+        }),
+      },
     },
     resursServer,
-  ),
+  )
 );
+app.use((req, res, next) => (viaRapidApi(req) ? next() : betalvagg(req, res, next)));
 
 // --- Gratis ---
 app.get("/", (req, res) => {
@@ -688,6 +740,9 @@ app.get("/", (req, res) => {
       "GET /api/chain/ens?name=vitalik.eth": PRISER.ens,
       "GET /api/chain/transfers?address=0x...&chain=base": PRISER.transfers,
       "GET /api/web/read?url=https://example.com": PRISER.read,
+      "GET /api/files/text?url=https://.../file.pdf": PRISER.pdf,
+      "GET /api/files/ocr?url=https://.../scan.png&lang=swe": PRISER.ocr,
+      "GET /api/files/image?url=https://.../photo.jpg&format=webp&width=800": PRISER.image,
       "GET /api/global/tenders?q=construction&days=7": PRISER.globalTenders,
       "GET /api/global/awards?q=software&days=14": PRISER.globalAwards,
       "GET /api/fx?base=USD&symbols=EUR,SEK": PRISER.fx,
@@ -868,6 +923,9 @@ oppenDataRutt("/api/chain/token", "token", onchain.skyddaRpc(onchain.token));
 oppenDataRutt("/api/chain/ens", "ens", onchain.skyddaRpc(onchain.ens));
 oppenDataRutt("/api/chain/transfers", "transfers", onchain.skyddaRpc(onchain.transfers));
 oppenDataRutt("/api/web/read", "read", q => webb.read(q));
+oppenDataRutt("/api/files/text", "pdf", q => filer.dokumentText(q));
+oppenDataRutt("/api/files/ocr", "ocr", q => filer.ocr(q));
+oppenDataRutt("/api/files/image", "image", q => filer.bild(q));
 app.get("/api/x402/stats", async (req, res) => {
   try { res.json(await guide.marketStats()); } catch (e) { res.status(503).json({ error: e.message }); }
 });

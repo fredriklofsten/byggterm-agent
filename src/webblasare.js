@@ -116,3 +116,30 @@ export async function read(q) {
     note: "Content belongs to the original site. Respects robots.txt and noai signals.",
   };
 }
+
+// Säker nedladdning av en fil (PDF, bild, Word) för filtjänsterna: samma skydd som read()
+export async function hamtaFil(url, maxBytes = 15_000_000) {
+  let u = await kontrolleraUrl(url);
+  if (!(await robotsTillater(u))) throw fel("The site's robots.txt does not allow automated access to this file", 403);
+  let svar;
+  for (let hopp = 0; hopp < 4; hopp++) {
+    svar = await fetch(u, { headers: { "user-agent": UA }, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    if (svar.status >= 300 && svar.status < 400 && svar.headers.get("location")) {
+      u = await kontrolleraUrl(new URL(svar.headers.get("location"), u).toString());
+      continue;
+    }
+    break;
+  }
+  if (!svar.ok) throw fel(`File URL returned HTTP ${svar.status}`, svar.status === 404 ? 404 : 502);
+  const langd = Number(svar.headers.get("content-length") || 0);
+  if (langd > maxBytes) throw fel(`File too large (max ${Math.round(maxBytes / 1e6)} MB)`, 413);
+  const reader = svar.body.getReader(); const delar = []; let storlek = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    storlek += value.length;
+    if (storlek > maxBytes) { await reader.cancel(); throw fel(`File too large (max ${Math.round(maxBytes / 1e6)} MB)`, 413); }
+    delar.push(value);
+  }
+  return { buffer: Buffer.concat(delar), typ: (svar.headers.get("content-type") || "").split(";")[0].trim().toLowerCase(), url: u.toString() };
+}

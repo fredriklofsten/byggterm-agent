@@ -222,3 +222,16 @@ Facilitatorn betalar gasavgiften och för över pengarna. Standard är PayAI (`h
 ## MCP – för AI-assistenter
 
 Anslut till `https://byggterm-agent.onrender.com/mcp` (Streamable HTTP). Alla betaltjänster blir verktyg och betalas per anrop med x402 via `@x402/mcp`. Upptäckt: `/llms.txt`, `/openapi.json`, `/.well-known/x402`.
+
+
+## Filtjänster
+
+| Tjänst | Pris | Vad |
+|---|---|---|
+| `GET /api/files/text?url=` | $0.01 | PDF/Word → text (sidindelad) |
+| `GET /api/files/ocr?url=&lang=` | $0.02 | Bild → text (OCR, 11 språk) |
+| `GET /api/files/image?url=&format=&width=` | $0.005 | Konvertera/förminska bild (WebP, AVIF, PNG, JPEG) |
+
+## RapidAPI
+
+Sätt `RAPIDAPI_PROXY_SECRET` i Render till hemligheten från RapidAPI. Anrop med rätt `X-RapidAPI-Proxy-Secret` passerar utan x402 (RapidAPI tar betalt av kunden). Importera `/openapi.json` i RapidAPI Studio.
